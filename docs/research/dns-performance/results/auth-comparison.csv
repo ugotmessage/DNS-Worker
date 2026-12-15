@@ -1,0 +1,5 @@
+file,scenario,concurrency,transport,requests,mean_ms,p50_ms,p95_ms,p99_ms,qps,error_rate,cache_hit_rate,cpu_one_core_pct_mean,rss_peak_mib,persisted_logs,expected_logs
+auth-reference-bun.json,worker_hot_cache,64,reused_connection,3000,72.5801,64.8339,138.8679,165.8532,855.0061,0.0,1.0,121.9184,97.4688,3000,3000
+auth-reference-bun.json,local_block,64,reused_connection,3000,65.572,63.5258,92.549,102.7814,943.9462,0.0,0.0,123.5574,105.5195,3000,3000
+auth-optimized-bun.json,worker_hot_cache,64,reused_connection,3000,63.127,53.7835,110.5933,147.543,982.9804,0.0,1.0,124.0129,98.7852,3000,3000
+auth-optimized-bun.json,local_block,64,reused_connection,3000,56.7203,53.1883,89.2082,95.9131,1092.1142,0.0,0.0,124.371,101.0938,3000,3000

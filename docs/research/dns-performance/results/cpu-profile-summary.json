@@ -1,0 +1,1521 @@
+{
+  "runtime": "Bun 1.4.5 Linux x64",
+  "revision": "transport/cache fixes BEFORE dedicated AP SQL",
+  "scope": "Whole child process, including startup/enrichment/drain; separate diagnostic, not unprofiled performance A/B",
+  "total_samples": 2581,
+  "raw_sha256": "a0bc62ea6976f31831befd1f701f507c25fa470b7cfb77fb1c600a3e191259f8",
+  "largest_self_sample_stacks": [
+    {
+      "self_samples": 492,
+      "all_samples_percent": 19.062,
+      "stack_leaf_to_root": [
+        {
+          "function": "get",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "first",
+          "source": "src/serverfull/db.ts",
+          "line": 91
+        },
+        {
+          "function": "bound first",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 80
+        },
+        {
+          "function": "findByKey",
+          "source": "src/models/profile.ts",
+          "line": 52
+        },
+        {
+          "function": "findByKey",
+          "source": "src/models/profile.ts",
+          "line": 52
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 234
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 228
+        },
+        {
+          "function": "routeRequest",
+          "source": "src/router/index.ts",
+          "line": 29
+        },
+        {
+          "function": "routeRequest",
+          "source": "src/router/index.ts",
+          "line": 24
+        },
+        {
+          "function": "fetch",
+          "source": "src/app.ts",
+          "line": 13
+        },
+        {
+          "function": "fetch",
+          "source": "src/app.ts",
+          "line": 13
+        },
+        {
+          "function": "bound fetch",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 93
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 93
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 157,
+      "all_samples_percent": 6.083,
+      "stack_leaf_to_root": [
+        {
+          "function": "flush",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "_final",
+          "source": "node:http2",
+          "line": 1759
+        },
+        {
+          "function": "_final",
+          "source": "node:http2",
+          "line": 2135
+        },
+        {
+          "function": "prefinish",
+          "source": "internal:streams/writable",
+          "line": 449
+        },
+        {
+          "function": "finishMaybe",
+          "source": "internal:streams/writable",
+          "line": 463
+        },
+        {
+          "function": "afterWrite",
+          "source": "internal:streams/writable",
+          "line": 346
+        },
+        {
+          "function": "onwrite",
+          "source": "internal:streams/writable",
+          "line": 306
+        },
+        {
+          "function": "bound onwrite",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 64,
+      "all_samples_percent": 2.48,
+      "stack_leaf_to_root": [
+        {
+          "function": "request",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "respond",
+          "source": "node:http2",
+          "line": 2321
+        },
+        {
+          "function": "[begin-send]",
+          "source": "node:http2",
+          "line": 679
+        },
+        {
+          "function": "writeHead",
+          "source": "node:http2",
+          "line": 557
+        },
+        {
+          "function": "write",
+          "source": "node:http2",
+          "line": 604
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 48,
+      "all_samples_percent": 1.86,
+      "stack_leaf_to_root": [
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 44,
+      "all_samples_percent": 1.705,
+      "stack_leaf_to_root": [
+        {
+          "function": "Request",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 44,
+      "all_samples_percent": 1.705,
+      "stack_leaf_to_root": [
+        {
+          "function": "Response",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 234
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 34,
+      "all_samples_percent": 1.317,
+      "stack_leaf_to_root": [
+        {
+          "function": "applyHttpUpgradeGuidanceHeaders",
+          "source": "src/lib/httpVersion.ts",
+          "line": 127
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 234
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 27,
+      "all_samples_percent": 1.046,
+      "stack_leaf_to_root": [
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "emit",
+          "source": "node:events",
+          "line": 85
+        },
+        {
+          "function": "onServerStream",
+          "source": "node:http2",
+          "line": 726
+        },
+        {
+          "function": "bound onServerStream",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "emit",
+          "source": "node:events",
+          "line": 85
+        },
+        {
+          "function": "streamHeaders",
+          "source": "node:http2",
+          "line": 2726
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 26,
+      "all_samples_percent": 1.007,
+      "stack_leaf_to_root": [
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 234
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 25,
+      "all_samples_percent": 0.969,
+      "stack_leaf_to_root": [
+        {
+          "function": "URL",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "emit",
+          "source": "node:events",
+          "line": 85
+        },
+        {
+          "function": "onServerStream",
+          "source": "node:http2",
+          "line": 726
+        },
+        {
+          "function": "bound onServerStream",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "emit",
+          "source": "node:events",
+          "line": 85
+        },
+        {
+          "function": "streamHeaders",
+          "source": "node:http2",
+          "line": 2726
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 24,
+      "all_samples_percent": 0.93,
+      "stack_leaf_to_root": [
+        {
+          "function": "copyDataProperties",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "findByKey",
+          "source": "src/models/profile.ts",
+          "line": 52
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 23,
+      "all_samples_percent": 0.891,
+      "stack_leaf_to_root": [
+        {
+          "function": "run",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "run",
+          "source": "src/serverfull/db.ts",
+          "line": 132
+        },
+        {
+          "function": "bound run",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 80
+        },
+        {
+          "function": "batch",
+          "source": "src/serverfull/db.ts",
+          "line": 246
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 22,
+      "all_samples_percent": 0.852,
+      "stack_leaf_to_root": [
+        {
+          "function": "getReader",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 17,
+      "all_samples_percent": 0.659,
+      "stack_leaf_to_root": [
+        {
+          "function": "classifyHybridRequest",
+          "source": "src/router/hybrid.ts",
+          "line": 27
+        },
+        {
+          "function": "routeRequest",
+          "source": "src/router/index.ts",
+          "line": 29
+        },
+        {
+          "function": "routeRequest",
+          "source": "src/router/index.ts",
+          "line": 24
+        },
+        {
+          "function": "fetch",
+          "source": "src/app.ts",
+          "line": 13
+        },
+        {
+          "function": "fetch",
+          "source": "src/app.ts",
+          "line": 13
+        },
+        {
+          "function": "bound fetch",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 93
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 93
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 17,
+      "all_samples_percent": 0.659,
+      "stack_leaf_to_root": [
+        {
+          "function": "isNodeRuntime",
+          "source": "src/utils/tlsConfig.ts",
+          "line": 70
+        },
+        {
+          "function": "isForcePqcEnabled",
+          "source": "src/utils/tlsConfig.ts",
+          "line": 48
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "emit",
+          "source": "node:events",
+          "line": 85
+        },
+        {
+          "function": "onServerStream",
+          "source": "node:http2",
+          "line": 726
+        },
+        {
+          "function": "bound onServerStream",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "emit",
+          "source": "node:events",
+          "line": 85
+        },
+        {
+          "function": "streamHeaders",
+          "source": "node:http2",
+          "line": 2726
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 16,
+      "all_samples_percent": 0.62,
+      "stack_leaf_to_root": [
+        {
+          "function": "arrayBuffer",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "parseDNSQuery",
+          "source": "src/utils/dns/decoder.ts",
+          "line": 128
+        },
+        {
+          "function": "parseDNSQuery",
+          "source": "src/utils/dns/decoder.ts",
+          "line": 126
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 234
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 15,
+      "all_samples_percent": 0.581,
+      "stack_leaf_to_root": [
+        {
+          "function": "entries",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "fromSqliteRow",
+          "source": "src/serverfull/db.ts",
+          "line": 64
+        },
+        {
+          "function": "first",
+          "source": "src/serverfull/db.ts",
+          "line": 91
+        },
+        {
+          "function": "bound first",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 80
+        },
+        {
+          "function": "findByKey",
+          "source": "src/models/profile.ts",
+          "line": 52
+        },
+        {
+          "function": "findByKey",
+          "source": "src/models/profile.ts",
+          "line": 52
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 234
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 228
+        },
+        {
+          "function": "routeRequest",
+          "source": "src/router/index.ts",
+          "line": 29
+        },
+        {
+          "function": "routeRequest",
+          "source": "src/router/index.ts",
+          "line": 24
+        },
+        {
+          "function": "fetch",
+          "source": "src/app.ts",
+          "line": 13
+        },
+        {
+          "function": "fetch",
+          "source": "src/app.ts",
+          "line": 13
+        },
+        {
+          "function": "bound fetch",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 93
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 93
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 15,
+      "all_samples_percent": 0.581,
+      "stack_leaf_to_root": [
+        {
+          "function": "syncDnsCacheSize",
+          "source": "src/pipeline/cache.ts",
+          "line": 292
+        },
+        {
+          "function": "process",
+          "source": "src/pipeline/index.ts",
+          "line": 100
+        },
+        {
+          "function": "process",
+          "source": "src/pipeline/index.ts",
+          "line": 100
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 102
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 102
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 234
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 14,
+      "all_samples_percent": 0.542,
+      "stack_leaf_to_root": [
+        {
+          "function": "eos",
+          "source": "internal:streams/end-of-stream",
+          "line": 53
+        },
+        {
+          "function": "createAsyncIterator",
+          "source": "internal:streams/readable",
+          "line": 670
+        },
+        {
+          "function": "next",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "emit",
+          "source": "node:events",
+          "line": 85
+        },
+        {
+          "function": "onServerStream",
+          "source": "node:http2",
+          "line": 726
+        },
+        {
+          "function": "bound onServerStream",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "emit",
+          "source": "node:events",
+          "line": 85
+        },
+        {
+          "function": "streamHeaders",
+          "source": "node:http2",
+          "line": 2726
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 14,
+      "all_samples_percent": 0.542,
+      "stack_leaf_to_root": [
+        {
+          "function": "Hash",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "Hash",
+          "source": "node:crypto",
+          "line": 165
+        },
+        {
+          "function": "createHash",
+          "source": "node:crypto",
+          "line": 190
+        },
+        {
+          "function": "computeDnsCacheKeySync",
+          "source": "src/pipeline/cache.ts",
+          "line": 200
+        },
+        {
+          "function": "process",
+          "source": "src/pipeline/index.ts",
+          "line": 100
+        },
+        {
+          "function": "process",
+          "source": "src/pipeline/index.ts",
+          "line": 100
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 102
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 102
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 234
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 14,
+      "all_samples_percent": 0.542,
+      "stack_leaf_to_root": [
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 64
+        },
+        {
+          "function": "findByKey",
+          "source": "src/models/profile.ts",
+          "line": 52
+        },
+        {
+          "function": "findByKey",
+          "source": "src/models/profile.ts",
+          "line": 52
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 234
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 228
+        },
+        {
+          "function": "routeRequest",
+          "source": "src/router/index.ts",
+          "line": 29
+        },
+        {
+          "function": "routeRequest",
+          "source": "src/router/index.ts",
+          "line": 24
+        },
+        {
+          "function": "fetch",
+          "source": "src/app.ts",
+          "line": 13
+        },
+        {
+          "function": "fetch",
+          "source": "src/app.ts",
+          "line": 13
+        },
+        {
+          "function": "bound fetch",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 93
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 93
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 13,
+      "all_samples_percent": 0.504,
+      "stack_leaf_to_root": [
+        {
+          "function": "parseDNSAnswer",
+          "source": "src/utils/dns/decoder.ts",
+          "line": 165
+        },
+        {
+          "function": "process",
+          "source": "src/pipeline/index.ts",
+          "line": 100
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 13,
+      "all_samples_percent": 0.504,
+      "stack_leaf_to_root": [
+        {
+          "function": "process",
+          "source": "src/pipeline/index.ts",
+          "line": 100
+        },
+        {
+          "function": "process",
+          "source": "src/pipeline/index.ts",
+          "line": 100
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 102
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 102
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 234
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 13,
+      "all_samples_percent": 0.504,
+      "stack_leaf_to_root": [
+        {
+          "function": "load",
+          "source": "src/pipeline/config.ts",
+          "line": 18
+        },
+        {
+          "function": "load",
+          "source": "src/pipeline/config.ts",
+          "line": 13
+        },
+        {
+          "function": "process",
+          "source": "src/pipeline/index.ts",
+          "line": 100
+        },
+        {
+          "function": "process",
+          "source": "src/pipeline/index.ts",
+          "line": 100
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 102
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 102
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 234
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 12,
+      "all_samples_percent": 0.465,
+      "stack_leaf_to_root": [
+        {
+          "function": "fromSqliteRow",
+          "source": "src/serverfull/db.ts",
+          "line": 64
+        },
+        {
+          "function": "first",
+          "source": "src/serverfull/db.ts",
+          "line": 91
+        },
+        {
+          "function": "bound first",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 80
+        },
+        {
+          "function": "findByKey",
+          "source": "src/models/profile.ts",
+          "line": 52
+        },
+        {
+          "function": "findByKey",
+          "source": "src/models/profile.ts",
+          "line": 52
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 234
+        },
+        {
+          "function": "handleDoHRequest",
+          "source": "src/api/doh.ts",
+          "line": 228
+        },
+        {
+          "function": "routeRequest",
+          "source": "src/router/index.ts",
+          "line": 29
+        },
+        {
+          "function": "routeRequest",
+          "source": "src/router/index.ts",
+          "line": 24
+        },
+        {
+          "function": "fetch",
+          "source": "src/app.ts",
+          "line": 13
+        },
+        {
+          "function": "fetch",
+          "source": "src/app.ts",
+          "line": 13
+        },
+        {
+          "function": "bound fetch",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 93
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 93
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 12,
+      "all_samples_percent": 0.465,
+      "stack_leaf_to_root": [
+        {
+          "function": "memoryUsage",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "sample",
+          "source": "scripts/research/shared.ts",
+          "line": 271
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 12,
+      "all_samples_percent": 0.465,
+      "stack_leaf_to_root": [
+        {
+          "function": "forEach",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 12,
+      "all_samples_percent": 0.465,
+      "stack_leaf_to_root": [
+        {
+          "function": "buildReconciledTimings",
+          "source": "src/pipeline/index.ts",
+          "line": 29
+        },
+        {
+          "function": "finalize",
+          "source": "src/pipeline/index.ts",
+          "line": 110
+        },
+        {
+          "function": "process",
+          "source": "src/pipeline/index.ts",
+          "line": 100
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 11,
+      "all_samples_percent": 0.426,
+      "stack_leaf_to_root": [
+        {
+          "function": "assertSingleValueHeaders",
+          "source": "node:http2",
+          "line": 2521
+        },
+        {
+          "function": "respond",
+          "source": "node:http2",
+          "line": 2321
+        },
+        {
+          "function": "[begin-send]",
+          "source": "node:http2",
+          "line": 679
+        },
+        {
+          "function": "writeHead",
+          "source": "node:http2",
+          "line": 557
+        },
+        {
+          "function": "write",
+          "source": "node:http2",
+          "line": 604
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "self_samples": 11,
+      "all_samples_percent": 0.426,
+      "stack_leaf_to_root": [
+        {
+          "function": "fetch",
+          "source": "src/app.ts",
+          "line": 13
+        },
+        {
+          "function": "fetch",
+          "source": "src/app.ts",
+          "line": 13
+        },
+        {
+          "function": "bound fetch",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 93
+        },
+        {
+          "function": "(anonymous)",
+          "source": "scripts/research/server_child.ts",
+          "line": 93
+        },
+        {
+          "function": "(anonymous)",
+          "source": "src/serverfull/http/handler.ts",
+          "line": 41
+        },
+        {
+          "function": "(anonymous)",
+          "source": "",
+          "line": 0
+        },
+        {
+          "function": "processTicksAndRejections",
+          "source": "",
+          "line": 7
+        },
+        {
+          "function": "(root)",
+          "source": "",
+          "line": 0
+        }
+      ]
+    }
+  ],
+  "committed_sanitized_sha256": "4a8bbbf57a1e1b4532db6185a349c5314de569729daf87bfeccd7c499034bbf6",
+  "sanitization": "file:///lab/ source prefixes replaced with repo:///; no query values recorded"
+}

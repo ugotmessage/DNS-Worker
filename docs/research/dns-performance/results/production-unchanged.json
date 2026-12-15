@@ -1,0 +1,23 @@
+{
+  "checked_at": "2026-12-15T14:58:35.397035+00:00",
+  "expected_at_task_start": {
+    "image": "sha256:8aa5a04ef8667fdfb44275743d073a94e1fd1cc5f751b7ebd8b3beb2bd4a9951",
+    "started_at": "2026-12-15T11:58:21.686305685Z",
+    "source_commit": "9c957e7436d09d9764ae5222008ddeb023244a78"
+  },
+  "observed": {
+    "image": "sha256:8aa5a04ef8667fdfb44275743d073a94e1fd1cc5f751b7ebd8b3beb2bd4a9951",
+    "started_at": "2026-12-15T11:58:21.686305685Z",
+    "restart_count": 0,
+    "memory_limit_bytes": 0,
+    "nano_cpu_limit": 0,
+    "source_commit": "9c957e7436d09d9764ae5222008ddeb023244a78"
+  },
+  "unchanged": true,
+  "git_refs_readonly": {
+    "refs/heads/feat/hybrid-doh-hardening": "6e6f9e2d98eb66f86fc25398d48632d82ff5156c",
+    "refs/heads/main": "a3e06489b017d79a73d2e77266ef0693c41b6756",
+    "refs/heads/research/dns-performance": "90855686448ed8c05d8389f1f612710e571d9924"
+  },
+  "production_actions": "read-only config/aggregate/health observation and low-rate synthetic normal DNS requests; no deployment, configuration changes, or query-log reads"
+}

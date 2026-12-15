@@ -1,0 +1,5 @@
+file,scenario,concurrency,transport,requests,mean_ms,p50_ms,p95_ms,p99_ms,qps,error_rate,cache_hit_rate,cpu_one_core_pct_mean,rss_peak_mib,persisted_logs,expected_logs
+sustained-cpu-1-bun.json,worker_hot_cache,64,reused_connection,3000,140.5915,122.885,243.8222,337.5182,444.8256,0.0,1.0,70.468,96.4102,3000,3000
+sustained-cpu-1-bun.json,local_block,64,reused_connection,3000,128.6185,114.5334,213.2145,268.5787,484.5194,0.0,0.0,72.2685,106.4375,3000,3000
+sustained-cpu-2-bun.json,worker_hot_cache,64,reused_connection,3000,71.7497,66.3573,120.7205,148.0871,862.8284,0.0,1.0,123.4405,96.043,3000,3000
+sustained-cpu-2-bun.json,local_block,64,reused_connection,3000,65.9935,62.2463,98.7313,109.4345,938.4189,0.0,0.0,124.4418,103.4922,3000,3000

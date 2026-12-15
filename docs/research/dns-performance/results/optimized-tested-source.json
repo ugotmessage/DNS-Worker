@@ -1,0 +1,20 @@
+{
+  "security_base": "6e6f9e2d98eb66f86fc25398d48632d82ff5156c",
+  "artifact": "candidate-changes.tgz (private intermediate; hashes below identify tested source)",
+  "source_sha256": {
+    "src/pipeline/cache.ts": "d7108ec7e35279562ce41df224bd787a38606bbd9840a66abccc253de84fbd3e",
+    "src/pipeline/index.ts": "94082471239edd230fcdeb190f2eab25babcca23d040307a573633028821f843",
+    "src/pipeline/resolver/index.ts": "f289dd522ed754733c78b80e637f51d3800386ba337feb168515d6b98e0bce9a",
+    "src/pipeline/resolver/observability.ts": "74fd0e378bca0ce9d559b70334637ac4e39f90a5a31bbcea7c77491a9a1698c0",
+    "src/pipeline/resolver/transport.ts": "ae4459d2e2ce34efc5dc79f9aae93b24b1aa980f89167863f10a11ffa105eebc",
+    "src/utils/http2Client.ts": "17dee40cf07ecbed0f3a910137acb71e9847d0922ac2f9e8e9576cf52ecc3290",
+    "src/utils/geoip.ts": "f05e7f69118f9736dfc1227404ca959435baf3802413a9f11d914cbeb43988c6",
+    "src/utils/dns/cacheTtl.ts": "023833d1ad6746d72a2a9382cde5534fa0123756237b7a11019ab8e2a9d7058f"
+  },
+  "limits": {
+    "cpus": 1,
+    "memory_mib": 512,
+    "pids": 256
+  },
+  "runtime": "Bun 1.4.5 Linux x64"
+}

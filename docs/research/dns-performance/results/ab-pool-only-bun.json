@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "runtime_bun": "1.4.5",
+  "commit": "6e6f9e2d98eb66f86fc25398d48632d82ff5156c",
+  "node": "v26.3.0",
+  "platform": "linux",
+  "architecture": "x64",
+  "upstream_host": "dns.nextdns.io",
+  "validation": {
+    "n": 50,
+    "mean_ms": 9.298499860000003,
+    "p50_ms": 8.911774000000037,
+    "p95_ms": 13.533102999999983,
+    "p99_ms": 19.115356
+  },
+  "phases": [
+    {
+      "mode": "guarded_pool",
+      "concurrency": 1,
+      "n": 128,
+      "mean_ms": 5.031770320312496,
+      "p50_ms": 4.161085000000071,
+      "p95_ms": 5.55859200000009,
+      "p99_ms": 8.177458999999999,
+      "wall_ms": 649.7720539999999,
+      "qps": 196.99215934577578,
+      "errors": 0,
+      "error_rate": 0,
+      "sessions_created": 1,
+      "dns": {
+        "n": 0,
+        "mean_ms": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "p99_ms": null
+      },
+      "reported_transport": {
+        "n": 0,
+        "mean_ms": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "p99_ms": null
+      },
+      "cpu_pct_one_core": 39.67806839535146,
+      "rss_bytes": 53673984
+    },
+    {
+      "mode": "guarded_pool",
+      "concurrency": 16,
+      "n": 128,
+      "mean_ms": 11.709009359375003,
+      "p50_ms": 8.131650000000036,
+      "p95_ms": 37.73292599999991,
+      "p99_ms": 40.79559999999992,
+      "wall_ms": 96.54157000000009,
+      "qps": 1325.8537229092078,
+      "errors": 0,
+      "error_rate": 0,
+      "sessions_created": 1,
+      "dns": {
+        "n": 0,
+        "mean_ms": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "p99_ms": null
+      },
+      "reported_transport": {
+        "n": 0,
+        "mean_ms": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "p99_ms": null
+      },
+      "cpu_pct_one_core": 109.93916920969889,
+      "rss_bytes": 55508992
+    },
+    {
+      "mode": "guarded_pool",
+      "concurrency": 64,
+      "n": 128,
+      "mean_ms": 31.27763409375001,
+      "p50_ms": 29.28112800000008,
+      "p95_ms": 59.583687000000054,
+      "p99_ms": 60.93964600000004,
+      "wall_ms": 64.58356499999991,
+      "qps": 1981.9283745020916,
+      "errors": 0,
+      "error_rate": 0,
+      "sessions_created": 1,
+      "dns": {
+        "n": 0,
+        "mean_ms": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "p99_ms": null
+      },
+      "reported_transport": {
+        "n": 0,
+        "mean_ms": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "p99_ms": null
+      },
+      "cpu_pct_one_core": 84.7212444837941,
+      "rss_bytes": 56950784
+    },
+    {
+      "mode": "forward_transport",
+      "concurrency": 1,
+      "n": 128,
+      "mean_ms": 10.188832828124982,
+      "p50_ms": 9.04332199999999,
+      "p95_ms": 12.76159000000007,
+      "p99_ms": 13.973299999999881,
+      "wall_ms": 1306.458459,
+      "qps": 97.97479523227612,
+      "errors": 0,
+      "error_rate": 0,
+      "sessions_created": 0,
+      "dns": {
+        "n": 0,
+        "mean_ms": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "p99_ms": null
+      },
+      "reported_transport": {
+        "n": 128,
+        "mean_ms": 3.9921875,
+        "p50_ms": 3,
+        "p95_ms": 5,
+        "p99_ms": 5
+      },
+      "cpu_pct_one_core": 32.130910639233726,
+      "rss_bytes": 65810432
+    },
+    {
+      "mode": "forward_transport",
+      "concurrency": 16,
+      "n": 128,
+      "mean_ms": 15.212714828125005,
+      "p50_ms": 13.61648299999979,
+      "p95_ms": 33.73317999999972,
+      "p99_ms": 34.53475299999991,
+      "wall_ms": 122.54334700000027,
+      "qps": 1044.528349629619,
+      "errors": 0,
+      "error_rate": 0,
+      "sessions_created": 0,
+      "dns": {
+        "n": 0,
+        "mean_ms": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "p99_ms": null
+      },
+      "reported_transport": {
+        "n": 128,
+        "mean_ms": 9.078125,
+        "p50_ms": 7,
+        "p95_ms": 27,
+        "p99_ms": 28
+      },
+      "cpu_pct_one_core": 94.10547599944348,
+      "rss_bytes": 70660096
+    },
+    {
+      "mode": "forward_transport",
+      "concurrency": 64,
+      "n": 128,
+      "mean_ms": 29.353891234374984,
+      "p50_ms": 19.887248,
+      "p95_ms": 43.47468700000036,
+      "p99_ms": 44.15091200000006,
+      "wall_ms": 61.76415800000041,
+      "qps": 2072.399335549902,
+      "errors": 0,
+      "error_rate": 0,
+      "sessions_created": 0,
+      "dns": {
+        "n": 0,
+        "mean_ms": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "p99_ms": null
+      },
+      "reported_transport": {
+        "n": 128,
+        "mean_ms": 21.546875,
+        "p50_ms": 14,
+        "p95_ms": 35,
+        "p99_ms": 35
+      },
+      "cpu_pct_one_core": 76.16553276740159,
+      "rss_bytes": 71577600
+    }
+  ]
+}

@@ -4,6 +4,8 @@ Repeatable TypeScript benchmark harness (research only). Uses temporary SQLite +
 
 ## Prerequisites
 
+Python 3 is required for the matrix/regression/summary scripts; matplotlib is only needed for plotting.
+
 - Node ≥ 22 (tested on Node 26); Docker not required.
 - If `src/lib/turso/embeddedMigrations.ts` is missing (gitignored), run once:
   `npx tsx scripts/generate-embedded-migrations.ts`
@@ -106,3 +108,16 @@ is deliberately kept separate from unprofiled A/B. The optional `app_fetch_total
 stage includes routing/authentication/response finalization and overlaps the pipeline
 stages; it must not be added to them. Raw profiles may expose local filesystem paths;
 inspect and scan them before sharing. See [Bun profiling](https://bun.com/docs/project/benchmarking).
+
+`profile_auth_sql.ts <output.json>` compares the general UNION lookup with the dedicated
+bound-AP identity lookup in a synthetic SQLite fixture (5000 calls × 3 trials/mode,
+alternating order, identities verified). It stores EXPLAIN QUERY PLAN and CPU counters.
+The dedicated query still hits the database on every invocation. `plot_results.py`
+renders the committed comparison files to a standalone SVG using matplotlib.
+
+To reproduce the controlled AP-query A/B, run the matrix with `--suite ap`. It builds
+both variants from the security baseline, applies identical pool/validation/cache
+patches, then adds only `ap-identity.patch` to the optimized variant. Both run the
+same final full-log harness (`C64`, `1000 × 3`, warmed cache + BLOCK). CPU/memory limits
+are set externally. `--dry-run` checks extraction/patch application and source hashes
+without contacting an upstream.

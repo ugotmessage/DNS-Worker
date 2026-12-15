@@ -69,6 +69,7 @@ export function recordSuccessAndCache(
     })());
   }
 
+
   context.ctx.waitUntil(
     (async () => {
       try {
@@ -131,6 +132,8 @@ export function recordSuccessAndCache(
           context.env,
           context.ctx
         );
+
+
       } catch {
         // Ignore non-critical background caching errors
       }

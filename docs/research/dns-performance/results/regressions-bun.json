@@ -1,0 +1,82 @@
+{
+  "runtime": "Bun 1.4.5 Linux x64",
+  "tests": [
+    {
+      "test": "test_dns_cache_ttl",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_http2_pool_concurrency",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_geoip_singleflight",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_cache_publication",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_performance_security",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_hybrid_routing",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_memory_lifecycle",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_adguard_hybrid_pipeline",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_log_protocol_and_dest_flag",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_log_budget_and_rollup",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_log_retention_options",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_security_audit_round3",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_http3_transport",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "test_cache_purge",
+      "passed": true,
+      "exit_code": 0
+    },
+    {
+      "test": "research_http2_lookup_contract",
+      "passed": true,
+      "exit_code": 0
+    }
+  ],
+  "fixture_setup_retries": "Initial lab snapshot omitted web/src; three UI-helper-dependent tests were rerun after copying the original source, without changing app logic. Latest outcomes listed.",
+  "node_only_test": "test_ssrf_pool_guard uses Node builtin export stubbing; actual Bun connection guard additionally verified by research_http2_lookup_contract."
+}

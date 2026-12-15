@@ -1,0 +1,46 @@
+{
+  "base": "6e6f9e2d98eb66f86fc25398d48632d82ff5156c",
+  "runtime": "node",
+  "variants": [
+    {
+      "variant": "baseline",
+      "patches": [],
+      "source_sha256": {
+        "src/utils/http2Client.ts": "e92e97364be9254cc88b4fc9770fa905fc39624fc1996eb7dea3d9865c32edc0",
+        "src/pipeline/resolver/transport.ts": "024c4480287daa7b03fd82bfb5d0f67e70f89cea556d1edc4824a54516c61ef7"
+      }
+    },
+    {
+      "variant": "pool-only",
+      "patches": [
+        "pool"
+      ],
+      "source_sha256": {
+        "src/utils/http2Client.ts": "17dee40cf07ecbed0f3a910137acb71e9847d0922ac2f9e8e9576cf52ecc3290",
+        "src/pipeline/resolver/transport.ts": "024c4480287daa7b03fd82bfb5d0f67e70f89cea556d1edc4824a54516c61ef7"
+      }
+    },
+    {
+      "variant": "validation-only",
+      "patches": [
+        "validation"
+      ],
+      "source_sha256": {
+        "src/utils/http2Client.ts": "e92e97364be9254cc88b4fc9770fa905fc39624fc1996eb7dea3d9865c32edc0",
+        "src/pipeline/resolver/transport.ts": "ae4459d2e2ce34efc5dc79f9aae93b24b1aa980f89167863f10a11ffa105eebc"
+      }
+    },
+    {
+      "variant": "combined",
+      "patches": [
+        "pool",
+        "validation"
+      ],
+      "source_sha256": {
+        "src/utils/http2Client.ts": "17dee40cf07ecbed0f3a910137acb71e9847d0922ac2f9e8e9576cf52ecc3290",
+        "src/pipeline/resolver/transport.ts": "ae4459d2e2ce34efc5dc79f9aae93b24b1aa980f89167863f10a11ffa105eebc"
+      }
+    }
+  ],
+  "constraints": "Set externally; use identical CPU/memory/runtime/network for all variants."
+}

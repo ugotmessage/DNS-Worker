@@ -1,0 +1,206 @@
+{
+  "runtime": "v26.3.0",
+  "bun": "1.4.5",
+  "synthetic": true,
+  "per_request_db_validation": true,
+  "results": [
+    {
+      "mode": "general_union",
+      "trial": 1,
+      "n": 5000,
+      "latency": {
+        "count": 5000,
+        "mean_ms": 0.13505991980000157,
+        "p50_ms": 0.10762400000001549,
+        "p95_ms": 0.18285000000000484,
+        "p99_ms": 0.24143959000001647,
+        "min_ms": 0.09768800000006195,
+        "max_ms": 18.303624000000013
+      },
+      "cpu_user_us": 605197,
+      "cpu_system_us": 57707,
+      "wall_ms": 680.352306
+    },
+    {
+      "mode": "strict_bound_ap",
+      "trial": 1,
+      "n": 5000,
+      "latency": {
+        "count": 5000,
+        "mean_ms": 0.038083456599999316,
+        "p50_ms": 0.02899000000002161,
+        "p95_ms": 0.043605499999972624,
+        "p99_ms": 0.0599028000000829,
+        "min_ms": 0.027289999999993597,
+        "max_ms": 17.771348999999987
+      },
+      "cpu_user_us": 163048,
+      "cpu_system_us": 29548,
+      "wall_ms": 193.63834400000007
+    },
+    {
+      "mode": "strict_bound_ap",
+      "trial": 2,
+      "n": 5000,
+      "latency": {
+        "count": 5000,
+        "mean_ms": 0.03737952860000014,
+        "p50_ms": 0.028638999999884618,
+        "p95_ms": 0.04192005000003296,
+        "p99_ms": 0.05932159999984609,
+        "min_ms": 0.02683999999999287,
+        "max_ms": 16.945492999999942
+      },
+      "cpu_user_us": 143575,
+      "cpu_system_us": 31736,
+      "wall_ms": 189.60862599999996
+    },
+    {
+      "mode": "general_union",
+      "trial": 2,
+      "n": 5000,
+      "latency": {
+        "count": 5000,
+        "mean_ms": 0.11706744559999857,
+        "p50_ms": 0.10230900000010479,
+        "p95_ms": 0.13083150000016985,
+        "p99_ms": 0.16014610999995985,
+        "min_ms": 0.09694899999999507,
+        "max_ms": 15.039140000000089
+      },
+      "cpu_user_us": 539213,
+      "cpu_system_us": 44661,
+      "wall_ms": 588.5123490000001
+    },
+    {
+      "mode": "general_union",
+      "trial": 3,
+      "n": 5000,
+      "latency": {
+        "count": 5000,
+        "mean_ms": 0.10569352979999885,
+        "p50_ms": 0.10051950000001852,
+        "p95_ms": 0.12629804999969566,
+        "p99_ms": 0.1426115099999925,
+        "min_ms": 0.09670999999980268,
+        "max_ms": 1.7989859999997861
+      },
+      "cpu_user_us": 509175,
+      "cpu_system_us": 19229,
+      "wall_ms": 531.3762069999998
+    },
+    {
+      "mode": "strict_bound_ap",
+      "trial": 3,
+      "n": 5000,
+      "latency": {
+        "count": 5000,
+        "mean_ms": 0.030872601200002646,
+        "p50_ms": 0.028519999999844003,
+        "p95_ms": 0.04455394999974944,
+        "p99_ms": 0.06047831999987921,
+        "min_ms": 0.02723999999989246,
+        "max_ms": 1.130221000000347
+      },
+      "cpu_user_us": 137482,
+      "cpu_system_us": 23908,
+      "wall_ms": 156.8444569999997
+    }
+  ],
+  "query_plans": {
+    "general_union": [
+      {
+        "id": 2,
+        "parent": 0,
+        "notused": 0,
+        "detail": "CO-ROUTINE (subquery-2)"
+      },
+      {
+        "id": 3,
+        "parent": 2,
+        "notused": 0,
+        "detail": "COMPOUND QUERY"
+      },
+      {
+        "id": 4,
+        "parent": 3,
+        "notused": 0,
+        "detail": "LEFT-MOST SUBQUERY"
+      },
+      {
+        "id": 9,
+        "parent": 4,
+        "notused": 46,
+        "detail": "SEARCH ap USING INDEX idx_access_points_token (token=?)"
+      },
+      {
+        "id": 16,
+        "parent": 4,
+        "notused": 46,
+        "detail": "SEARCH p USING INDEX sqlite_autoindex_profiles_1 (id=?) LEFT-JOIN"
+      },
+      {
+        "id": 42,
+        "parent": 3,
+        "notused": 0,
+        "detail": "UNION ALL"
+      },
+      {
+        "id": 46,
+        "parent": 42,
+        "notused": 0,
+        "detail": "MULTI-INDEX OR"
+      },
+      {
+        "id": 47,
+        "parent": 46,
+        "notused": 0,
+        "detail": "INDEX 1"
+      },
+      {
+        "id": 55,
+        "parent": 47,
+        "notused": 46,
+        "detail": "SEARCH p USING INDEX idx_profiles_key (profile_key=?)"
+      },
+      {
+        "id": 59,
+        "parent": 46,
+        "notused": 0,
+        "detail": "INDEX 2"
+      },
+      {
+        "id": 67,
+        "parent": 59,
+        "notused": 46,
+        "detail": "SEARCH p USING INDEX sqlite_autoindex_profiles_1 (id=?)"
+      },
+      {
+        "id": 90,
+        "parent": 0,
+        "notused": 32,
+        "detail": "SCAN (subquery-2)"
+      },
+      {
+        "id": 114,
+        "parent": 0,
+        "notused": 0,
+        "detail": "USE TEMP B-TREE FOR ORDER BY"
+      }
+    ],
+    "strict_bound_ap": [
+      {
+        "id": 5,
+        "parent": 0,
+        "notused": 46,
+        "detail": "SEARCH ap USING INDEX idx_access_points_token (token=?)"
+      },
+      {
+        "id": 12,
+        "parent": 0,
+        "notused": 44,
+        "detail": "SEARCH p USING COVERING INDEX sqlite_autoindex_profiles_1 (id=?)"
+      }
+    ]
+  }
+}

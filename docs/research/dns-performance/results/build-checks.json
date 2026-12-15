@@ -1,0 +1,18 @@
+{
+  "created_at": "2026-12-15T14:58:33.307564+00:00",
+  "node": "v26.13.0",
+  "checks": [
+    {
+      "check": "typecheck",
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 1.313
+    },
+    {
+      "check": "build:serverfull",
+      "exit_code": 0,
+      "passed": true,
+      "elapsed_seconds": 4.233
+    }
+  ]
+}
