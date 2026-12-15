@@ -41,6 +41,7 @@ export const SetupTabs: React.FC<SetupTabsProps> = ({
   const displayOrigin = getDisplayOrigin(isDemoMode, demoDomain);
   const displayHostname = getDisplayHostname(isDemoMode, demoDomain);
   const resolvedDohUrl = dohUrl || `${displayOrigin}/${profileKey}`;
+  const canDownloadAppleProfile = displayOrigin.startsWith("https://") && Boolean(profileKey);
 
   /**
    * Renders a localized setup instruction while replacing the `{{dohUrl}}` placeholder
@@ -139,8 +140,10 @@ export const SetupTabs: React.FC<SetupTabsProps> = ({
               <Button
                 intent={Intent.PRIMARY}
                 text={t("setup.downloadConfig")}
+                disabled={!canDownloadAppleProfile}
                 icon="download"
                 onClick={() => {
+                  if (!canDownloadAppleProfile) return;
                   const xml = generateMobileConfig({
                     profileKey,
                     profileName,
@@ -158,12 +161,17 @@ export const SetupTabs: React.FC<SetupTabsProps> = ({
                       .replace(/[^\p{L}\p{N}_-]/gu, "_")
                       .replace(/_+/g, "_")
                       .replace(/^_|_$/g, "") || "profile";
-                  a.download = `dns_worker-${fileTag}-${profileKey}.mobileconfig`;
+                  a.download = `dns_worker-${fileTag}.mobileconfig`;
                   a.click();
                   URL.revokeObjectURL(url);
                 }}
               />
             </div>
+            {!canDownloadAppleProfile && (
+              <Callout intent={Intent.WARNING}>
+                {t("setup.appleHttpsRequired", "Open this dashboard using its trusted HTTPS address before downloading an Apple DNS profile.")}
+              </Callout>
+            )}
             <p className="text-[10px] opacity-50 mt-4! text-center">{t("setup.appleInstallHint")}</p>
           </div>
         }

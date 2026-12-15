@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { Menu as MenuIcon, ChevronDown, Check } from "lucide-react";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { ThemeSwitcher } from "../components/ThemeSwitcher";
-import { GitHubLinkButton } from "../components/GitHubLinkButton";
 import { SessionLockButton } from "../components/SessionLockButton";
 import { MigrationStatusBadge } from "../components/MigrationStatusBadge";
 import type { Profile, UserInfo } from "../types/auth";
@@ -185,7 +184,6 @@ export const HeaderNavbar: React.FC<HeaderNavbarProps> = ({
           <MigrationStatusBadge currentUser={currentUser} onNavigate={navigate} />
           <LanguageSwitcher />
           <ThemeSwitcher theme={theme} setTheme={setTheme} />
-          <GitHubLinkButton />
         </div>
       </Navbar.Group>
     </Navbar>

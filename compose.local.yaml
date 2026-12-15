@@ -1,0 +1,29 @@
+# Local-first deployment, intended for an existing trusted HTTPS reverse proxy.
+# Only the host loopback is published; no open UDP/TCP/DoT resolver.
+services:
+  dns-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dns-worker-local:dev
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DNS_WORKER_LOCAL_PORT:-10080}:10080"
+    environment:
+      SERVERFULL_HOST: "0.0.0.0"
+      SERVERFULL_HTTP_PORT: "10080"
+      SERVERFULL_DISABLE_HTTPS: "true"
+      SERVERFULL_DISABLE_UDP: "true"
+      SERVERFULL_DISABLE_TCP: "true"
+      SERVERFULL_DISABLE_DOT: "true"
+      SERVERFULL_ECH_ENABLED: "false"
+      DATABASE_SERVICE: "File"
+      SERVERFULL_DB_PATH: "/var/lib/dns-worker/dns_worker.sqlite"
+      DEFAULT_LOG_RETENTION_DAYS: "30"
+      DNS_CACHE_SIZE: "20000"
+    volumes:
+      - dns_worker_data:/var/lib/dns-worker
+      - dns_worker_config:/etc/dns-worker
+volumes:
+  dns_worker_data:
+  dns_worker_config:
