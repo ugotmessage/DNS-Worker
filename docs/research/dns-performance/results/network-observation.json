@@ -1,0 +1,47 @@
+{
+  "created_at": "2026-12-15T14:11:42.873Z",
+  "node": "v26.13.0",
+  "production_policy": "No service/configuration/DB edits. Only 42 ordinary synthetic DNS queries; no concurrent load.",
+  "scope": "Observational network paths only; not an optimized/baseline production A/B.",
+  "phases": [
+    {
+      "label": "direct_nextdns",
+      "first_connection_ms": 58.11495900000001,
+      "n": 20,
+      "mean_ms": 6.511956300000003,
+      "p50_ms": 6.5,
+      "p95_ms": 8.471041000000014,
+      "p99_ms": 9.851292,
+      "errors": 0,
+      "concurrency": 1,
+      "synthetic_question": "example.com A",
+      "production_version_controlled": false
+    },
+    {
+      "label": "live_worker_lan",
+      "first_connection_ms": 153.32249999999976,
+      "n": 20,
+      "mean_ms": 18.27890020000002,
+      "p50_ms": 16.936959000000115,
+      "p95_ms": 22.640542000000096,
+      "p99_ms": 29.001666999999998,
+      "errors": 0,
+      "concurrency": 1,
+      "synthetic_question": "example.com A",
+      "production_version_controlled": false
+    },
+    {
+      "label": "live_worker_public_hairpin",
+      "first_connection_ms": 59.99158399999942,
+      "n": 20,
+      "mean_ms": 20.615843799999947,
+      "p50_ms": 20.44574999999986,
+      "p95_ms": 24.422749999999724,
+      "p99_ms": 25.87445900000057,
+      "errors": 0,
+      "concurrency": 1,
+      "synthetic_question": "example.com A",
+      "production_version_controlled": false
+    }
+  ]
+}
