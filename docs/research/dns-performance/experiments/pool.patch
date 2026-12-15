@@ -1,0 +1,70 @@
+diff --git a/src/utils/http2Client.ts b/src/utils/http2Client.ts
+index 2729ceb4..794d894b 100644
+--- a/src/utils/http2Client.ts
++++ b/src/utils/http2Client.ts
+@@ -35,6 +35,8 @@ export function isHttp2Supported(): boolean {
+  */
+ export class Http2SessionPool {
+   private sessions = new Map<string, ClientHttp2Session>();
++  private inFlightConnects = new Map<string, Promise<ClientHttp2Session>>();
++  private generation = 0;
+   private http2Module: typeof import('node:http2') | null = null;
+ 
+   /**
+@@ -69,6 +71,16 @@ export class Http2SessionPool {
+       return existing;
+     }
+ 
++    const pending = this.inFlightConnects.get(poolKey);
++    if (pending) return pending;
++    const generation = this.generation;
++    const opening = this.openSession(origin, strictPqc, poolKey, generation);
++    this.inFlightConnects.set(poolKey, opening);
++    try { return await opening; }
++    finally { if (this.inFlightConnects.get(poolKey) === opening) this.inFlightConnects.delete(poolKey); }
++  }
++
++  private async openSession(origin: string, strictPqc: boolean, poolKey: string, generation: number): Promise<ClientHttp2Session> {
+     const http2 = await this.getHttp2Module();
+     const { safeNodeDnsLookup } = await import('./validator');
+     let tlsConnectOpts: { ecdhCurve?: string; minVersion?: 'TLSv1.3' } = {};
+@@ -76,6 +88,7 @@ export class Http2SessionPool {
+       const tlsModule = await import('node:tls');
+       tlsConnectOpts = getPqcTlsOptionsSync(tlsModule, strictPqc);
+     }
++    if (generation !== this.generation) throw new Error("HTTP/2 pool closed during connection creation");
+     const session = http2.connect(origin, {
+       lookup: safeNodeDnsLookup,
+       ...tlsConnectOpts
+@@ -83,11 +96,11 @@ export class Http2SessionPool {
+ 
+     session.on('error', (_err: Error) => {
+       // Evict session from pool on error
+-      this.sessions.delete(poolKey);
++      if (this.sessions.get(poolKey) === session) this.sessions.delete(poolKey);
+     });
+ 
+     session.on('close', () => {
+-      this.sessions.delete(poolKey);
++      if (this.sessions.get(poolKey) === session) this.sessions.delete(poolKey);
+     });
+ 
+     // Unref socket so it does not prevent Node process termination
+@@ -167,7 +180,7 @@ export class Http2SessionPool {
+           isSettled = true;
+           clearTimeout(timer);
+           // If session is unhealthy, remove it from pool
+-          this.sessions.delete(poolKey);
++          if (this.sessions.get(poolKey) === session) this.sessions.delete(poolKey);
+           reject(err);
+         }
+       });
+@@ -181,6 +194,8 @@ export class Http2SessionPool {
+    * Closes all active HTTP/2 sessions in the pool.
+    */
+   public closeAll(): void {
++    this.generation++;
++    this.inFlightConnects.clear();
+     for (const [origin, session] of this.sessions.entries()) {
+       try {
+         if (!session.closed && !session.destroyed) {

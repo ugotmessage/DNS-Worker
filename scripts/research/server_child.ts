@@ -7,6 +7,7 @@
  */
 
 import http from 'node:http';
+import fs from 'node:fs';
 import { PerformanceObserver, performance } from 'node:perf_hooks';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +16,7 @@ import { initServerfullDb, NodeD1Database } from '../../src/serverfull/db';
 import { HttpsServer } from '../../src/serverfull/http';
 import { Env } from '../../src/types';
 import { pipeline } from '../../src/pipeline';
+import worker from '../../src/app';
 import {
   dnsCache,
   setCachedDnsEntry,
@@ -77,7 +79,7 @@ function wrapDb(db: NodeD1Database, state: ServerMetricsState): NodeD1Database {
       const original = stmt[name].bind(stmt);
       (stmt as any)[name] = (...args: any[]) => {
         const start = performance.now();
-        try { return original(...args); }
+        try { return (original as (...args: any[]) => any)(...args); }
         finally { state.db_total_ms += performance.now() - start; }
       };
     }
@@ -87,6 +89,15 @@ function wrapDb(db: NodeD1Database, state: ServerMetricsState): NodeD1Database {
 }
 
 function installPipelineObserver(state: ServerMetricsState): void {
+  const appFetch = worker.fetch.bind(worker);
+  worker.fetch = async (...args) => {
+    const start = performance.now();
+    try { return await appFetch(...args); }
+    finally {
+      state.stage_sums.app_fetch_total = (state.stage_sums.app_fetch_total || 0) + performance.now() - start;
+      state.stage_counts.app_fetch_total = (state.stage_counts.app_fetch_total || 0) + 1;
+    }
+  };
   const original = pipeline.process.bind(pipeline);
   pipeline.process = async (request, query, context) => {
     const result = await original(request, query, context);
@@ -109,6 +120,15 @@ function installPipelineObserver(state: ServerMetricsState): void {
     state.dns_cache_size = dnsCache.size;
     return result;
   };
+}
+
+let cgroupStart: Record<string, number> = {};
+function readCgroupCpu(): Record<string, number> {
+  try { return Object.fromEntries(fs.readFileSync('/sys/fs/cgroup/cpu.stat','utf8').trim().split('\n').map(line => { const [k,v]=line.split(/\s+/);return [k,Number(v)]; })); }
+  catch { return {}; }
+}
+function cgroupCpuDelta(): Record<string, number> {
+  return Object.fromEntries(Object.entries(readCgroupCpu()).map(([k,v])=>[k,v-(cgroupStart[k]||0)]));
 }
 
 function snapshotMetrics(state: ServerMetricsState, resources: ResourceTracker) {
@@ -136,6 +156,7 @@ function snapshotMetrics(state: ServerMetricsState, resources: ResourceTracker) 
     },
     dns_cache_size: dnsCache.size,
     resources: resources.snapshot(),
+    cgroup_cpu_delta: cgroupCpuDelta(),
     invariant_token_lookup_ge_success: state.token_lookup_count >= state.successful_queries,
   };
 }
@@ -200,6 +221,11 @@ async function main(): Promise<void> {
   let db = initServerfullDb(dbPath, REPO_ROOT, true);
   db = wrapDb(db, state);
   installPipelineObserver(state);
+  if (process.env.PERF_POSITIVE_MISS === '1') {
+    // Research-only controlled miss experiment: retain validation, filtering, TTLs
+    // and logging, but decline answer-cache publication for matched positive queries.
+    dnsCache.set = function () { return this; };
+  }
 
   if (!httpsPort || !controlPort) {
     throw new Error('PERF_HTTPS_PORT and PERF_CONTROL_PORT must be set to concrete ports');
@@ -249,6 +275,7 @@ async function main(): Promise<void> {
       }
       if (req.method === 'POST' && url.pathname === '/metrics/reset') {
         resources.reset();
+        cgroupStart = readCgroupCpu();
         resetCounters(state);
         state.token_lookup_count = 0;
         state.db_prepare_count = 0;

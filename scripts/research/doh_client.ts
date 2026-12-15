@@ -143,7 +143,8 @@ export class Http2DohSession {
           accept: 'application/dns-message',
           'content-length': body.length,
         });
-        req.setTimeout(15000, () => { req.close(); reject(new Error('DoH request timeout')); });
+        const timer = setTimeout(() => { req.destroy(new Error('DoH request timeout')); reject(new Error('DoH request timeout')); }, 15000);
+        req.once('close', () => clearTimeout(timer));
         const chunks: Buffer[] = [];
         let status = 0;
         req.on('response', (headers) => {
@@ -286,7 +287,7 @@ export class DirectUpstreamClient {
     const query = buildDNSQuery(domain, type);
     const qid = dnsHeaderId(query);
     const started = performance.now();
-    const session = this.ensureSession(transport === 'cold_connection');
+    const session = this.ensureSession(false);
     try {
       const body = Buffer.from(query);
       const payload = await new Promise<{ status: number; body: Buffer }>((resolve, reject) => {
@@ -297,7 +298,8 @@ export class DirectUpstreamClient {
           accept: 'application/dns-message',
           'content-length': body.length,
         });
-        req.setTimeout(15000, () => { req.close(); reject(new Error('DoH request timeout')); });
+        const timer = setTimeout(() => { req.destroy(new Error('DoH request timeout')); reject(new Error('DoH request timeout')); }, 15000);
+        req.once('close', () => clearTimeout(timer));
         const chunks: Buffer[] = [];
         let status = 0;
         req.on('response', (headers) => {

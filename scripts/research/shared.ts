@@ -74,6 +74,7 @@ export interface ScenarioMetrics {
   };
   server_resources: ResourceSnapshot;
   client_resources: ResourceSnapshot;
+  cgroup_cpu_delta?: Record<string, number>;
   log_drain: {
     expected: number;
     actual: number;

@@ -169,7 +169,9 @@ async function startChild(opts: {
 
   const childPath = path.join(__dirname, 'server_child.ts');
   const tsxCli = path.join(REPO_ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs');
-  const proc = spawn(process.execPath, process.versions.bun ? [childPath] : [tsxCli, childPath], {
+  const profiling = process.env.PERF_CHILD_CPU_PROFILE_DIR;
+  const profileArgs = profiling ? ['--cpu-prof', `--cpu-prof-dir=${profiling}`, '--cpu-prof-name=worker.cpuprofile'] : [];
+  const proc = spawn(process.execPath, [...profileArgs, ...(process.versions.bun ? [childPath] : [tsxCli, childPath])], {
     env,
     cwd: REPO_ROOT,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -318,6 +320,7 @@ function buildScenarioMetrics(args: {
       sample_window_ms: 0,
     },
     client_resources: args.clientResources,
+    cgroup_cpu_delta: args.serverMetrics?.cgroup_cpu_delta,
     log_drain: args.log_drain,
     connections: {
       client_sessions_opened: args.sessionStats.sessions_opened,
@@ -562,6 +565,7 @@ async function runFull(opts: {
     'Server HTTP/2 session counts not observable without production changes.',
     'DNS answer cache cold uses unique names and/or /dns-cache/clear without tearing TLS.',
     'Direct upstream comparison uses verified TLS HTTP/2; worker inbound uses fixture CA trust.',
+    ...(process.env.PERF_POSITIVE_MISS === '1' ? ['Controlled positive miss: answer-cache publication disabled in the research wrapper; direct and Worker query the same four positive domains, with full logging.'] : []),
   ];
 
   try {
@@ -577,7 +581,7 @@ async function runFull(opts: {
     for (const concurrency of opts.concurrencies) {
       for (let trial = 1; trial <= opts.trials; trial++) {
         // direct_upstream cold + reused
-        for (const transport of ['cold_connection', 'reused_connection'] as const) {
+        for (const transport of (process.env.PERF_LOCAL_ONLY === '1' ? [] : ['cold_connection', 'reused_connection']) as Array<'cold_connection' | 'reused_connection'>) {
           const direct = new DirectUpstreamClient(opts.upstreamUrl);
           const domains = Array.from({ length: opts.n }, (_, i) => FIXED_OR_ROTATE(i));
           const t0 = performance.now();
@@ -614,11 +618,11 @@ async function runFull(opts: {
         if (process.env.PERF_DIRECT_ONLY === "1") continue;
 
         // worker_cold_cache
-        {
+        if (process.env.PERF_LOCAL_ONLY !== "1") {
           await controlPost(child.controlPort, '/metrics/reset');
           await controlPost(child.controlPort, '/dns-cache/clear');
           const client = createWorkerClient(target);
-          const domains = Array.from({ length: opts.n }, (_, i) => `perf-up-cold-${trial}-${concurrency}-${i}.example.com`);
+          const domains = Array.from({ length: opts.n }, (_, i) => process.env.PERF_POSITIVE_MISS === "1" ? FIXED_OR_ROTATE(i) : `perf-up-cold-${trial}-${concurrency}-${i}.example.com`);
           // example.com subdomains are NOT covered by COLD_PARENT_DOMAIN rule (parent is "example");
           // these hit upstream. Clear DNS cache between batches only — keep TLS reused unless transport cold.
           const transport = 'reused_connection';
@@ -654,6 +658,8 @@ async function runFull(opts: {
           );
           client.close();
         }
+
+        if (process.env.PERF_POSITIVE_MISS === "1") continue;
 
         // worker_hot_cache
         {

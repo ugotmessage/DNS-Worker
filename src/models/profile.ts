@@ -33,8 +33,33 @@ interface RawKeyLookupRow {
   priority: number;
 }
 
+/** Minimal live identity for strict public DoH; never used as a credential cache. */
+export interface BoundAccessPointIdentity {
+  id: string;
+  access_point_id: string;
+  access_point_name: string;
+  unbound_access_point?: false;
+  isEmergencyFallback?: false;
+}
+
 export class ProfileModel {
   constructor(private db: D1Database) {}
+
+  /**
+   * Validate the AP token and its current binding on EVERY public DoH query.
+   * The general findByKey UNION/profile-key fallback is intentionally inapplicable
+   * here. An INNER JOIN rejects deleted profiles and unbound APs without fail-open.
+   * Profile settings/rules remain loaded by the normal policy pipeline.
+   */
+  async findBoundAccessPointByToken(token: string): Promise<BoundAccessPointIdentity | null> {
+    return this.db.prepare(`
+      SELECT p.id, ap.id AS access_point_id, ap.name AS access_point_name
+      FROM access_points ap
+      INNER JOIN profiles p ON p.id = ap.profile_id
+      WHERE ap.token = ?
+      LIMIT 1
+    `).bind(token).first<BoundAccessPointIdentity>();
+  }
 
   // --- Core Profile Methods ---
   async getById(id: string): Promise<ProfileWithBloom | null> {

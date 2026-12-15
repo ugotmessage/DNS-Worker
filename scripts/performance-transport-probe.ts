@@ -35,7 +35,7 @@ async function main(){
   phases.push({mode,concurrency,...summary(times),wall_ms:wall,qps:128/(wall/1000),errors,error_rate:errors/128,sessions_created:created,dns:summary(dnsTimes),reported_transport:summary(reported),cpu_pct_one_core:(usage.user+usage.system)/1000/wall*100,rss_bytes:process.memoryUsage().rss});
  }
  close();observer.disconnect();
- const report={schema:1, runtime_bun:process.versions.bun??null,commit:process.env.PERF_COMMIT??'unspecified',node:process.version,platform:process.platform,architecture:process.arch,upstream_host:new URL(endpoint!).hostname,validation:summary(validation),phases};
+ const report={schema:1,variant:process.env.PERF_VARIANT??null,dns_observer_available:!process.versions.bun, runtime_bun:process.versions.bun??null,commit:process.env.PERF_COMMIT??'unspecified',node:process.version,platform:process.platform,architecture:process.arch,upstream_host:new URL(endpoint!).hostname,validation:summary(validation),phases};
  fs.mkdirSync(path.dirname(out),{recursive:true});fs.writeFileSync(out,JSON.stringify(report,null,2));console.log(JSON.stringify({validation:report.validation,phases:phases.map(p=>({mode:p.mode,c:p.concurrency,p50:p.p50_ms,p95:p.p95_ms,sessions:p.sessions_created,errors:p.errors,dns:p.dns.n}))}));
 }
-main().catch(()=>{close();observer.disconnect();console.error('Transport probe failed (details withheld to avoid endpoint disclosure)');process.exitCode=1});
+main().then(()=>process.exit(0)).catch(()=>{close();observer.disconnect();console.error('Transport probe failed (details withheld to avoid endpoint disclosure)');process.exitCode=1});

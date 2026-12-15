@@ -44,3 +44,65 @@ PERF_UPSTREAM_URL='https://dns.nextdns.io/<your-path>' \
 | smoke helpers | `smoke_auth`, `smoke_cache_plant` (offline) |
 
 Worker profile: `log_retention_days=7`, `skip_log_on_pass=false`, `DNS_CACHE_SIZE=20000`.
+
+## Bun / isolated Docker lab
+
+Use `bun scripts/research/run_harness.ts` with the same flags. The child inherits Bun
+and runs TypeScript directly. Generate embedded migrations before mounting the source.
+For resource-controlled comparison, use a throwaway container with read-only source,
+`--cpus 1 --memory 512m --pids-limit 256`, a writable `/tmp` tmpfs, and a separate
+results directory. Pass secrets through a mode-600 `--env-file`. Do not mount a real
+service database or expose a public port. Include dependencies in the source image
+or a read-only dependency volume. The research used the already available Bun 1.4.5
+runtime image; no production containers were replaced.
+
+`PERF_DIRECT_ONLY=1` runs only direct-upstream scenarios. Cold-connection requests own
+independent sessions, including under concurrency. DNS-cold and TLS-cold are separate.
+Worker cold names are synthetic `example.com` subdomains (usually NXDOMAIN); upstream
+recursive cache state cannot be forced by this tool. Direct repeated positive names
+are a useful lower bound, not an identical authoritative-cache workload.
+
+## Component A/B and regressions
+
+```bash
+python3 scripts/research/run_transport_matrix.py --runtime node --out-dir ./tmp/matrix
+# Same script supports --runtime bun when Bun is installed.
+python3 scripts/research/run_regressions.py ./tmp/regressions.json
+python3 scripts/research/summarize.py ./tmp/baseline/benchmark-latest.json ./tmp/optimized/benchmark-latest.json > ./tmp/comparison.csv
+```
+
+The matrix extracts security baseline `6e6f9e2d` to temporary trees and applies the
+reviewable pool/validation patches separately and together. It records source hashes.
+Transport probes use 128 requests per mode/concurrency and 50 safety-check samples;
+these exploratory single runs complement the full three-trial benchmark.
+
+Most regressions are offline; existing HTTP/3 transport tests contact public resolvers.
+`test/research_http2_lookup_contract.ts` additionally checks the actual Node/Bun lookup
+contract with a private canary. Node uses a deterministic DNS stub; Bun uses a public
+wildcard DNS name resolving to loopback because Bun's builtin-module patching differs.
+No private connection is allowed. DNS observation unavailable on Bun is reported as
+unavailable, never interpreted as no lookups.
+
+CPU/RSS refer to the test Worker process. The remote NextDNS server's CPU/RAM is not
+observable; direct-client resource counters refer to the client only. Latency excludes
+background drain; durable log totals are audited separately after bounded enrichment
+settling. Query logs stay enabled, including cache hits in the corrected implementation.
+
+`PERF_POSITIVE_MISS=1` runs a controlled same-question comparison: the research child
+declines DNS-answer cache publication, then Worker and direct clients rotate the same
+four positive domains. This is deliberately a miss experiment; validation, filters,
+returned wire TTLs, encryption/privacy checks and query logs remain enabled. No such
+switch exists in production code. `PERF_LOCAL_ONLY=1` measures warmed-cache and BLOCK
+throughput only (one real warm-up per trial); use larger `--n` for sustained bursts.
+
+The original Bun comparison emitted timeout-listener warnings from the benchmark
+client's `stream.setTimeout` compatibility implementation. Both full A/B runs used
+the same client. The final harness uses per-stream timers cleared on close to avoid
+that client artifact; this does not modify the Worker's transport timeout behavior.
+
+For a separate diagnostic run, set `PERF_CHILD_CPU_PROFILE_DIR` to a writable directory
+and use `PERF_LOCAL_ONLY=1`. The child receives native `--cpu-prof`; profiled latency
+is deliberately kept separate from unprofiled A/B. The optional `app_fetch_total`
+stage includes routing/authentication/response finalization and overlaps the pipeline
+stages; it must not be added to them. Raw profiles may expose local filesystem paths;
+inspect and scan them before sharing. See [Bun profiling](https://bun.com/docs/project/benchmarking).

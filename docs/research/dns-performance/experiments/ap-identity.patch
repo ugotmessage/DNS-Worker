@@ -1,0 +1,52 @@
+diff --git a/src/api/doh.ts b/src/api/doh.ts
+index dc566ff0..f4a26baa 100644
+--- a/src/api/doh.ts
++++ b/src/api/doh.ts
+@@ -244,7 +244,7 @@ export async function handleDoHRequest(
+   try {
+     // Public hybrid requests deliberately bypass the credential cache: revoked keys and DB failures must fail closed.
+     const profile = requireBoundAccessPoint
+-      ? (env.DB ? await new ProfileModel(env.DB).findByKey(profileKey) : null)
++      ? (env.DB ? await new ProfileModel(env.DB).findBoundAccessPointByToken(profileKey) : null)
+       : await resolveProfileByKey(profileKey, env, ctx);
+     if (!profile || (requireBoundAccessPoint && !isBoundAccessPoint(profile))) {
+       return new Response('Invalid Profile Key', { status: 404 });
+diff --git a/src/models/profile.ts b/src/models/profile.ts
+index f6279d7b..6a39dc43 100644
+--- a/src/models/profile.ts
++++ b/src/models/profile.ts
+@@ -33,9 +33,34 @@ interface RawKeyLookupRow {
+   priority: number;
+ }
+ 
++/** Minimal live identity for strict public DoH; never used as a credential cache. */
++export interface BoundAccessPointIdentity {
++  id: string;
++  access_point_id: string;
++  access_point_name: string;
++  unbound_access_point?: false;
++  isEmergencyFallback?: false;
++}
++
+ export class ProfileModel {
+   constructor(private db: D1Database) {}
+ 
++  /**
++   * Validate the AP token and its current binding on EVERY public DoH query.
++   * The general findByKey UNION/profile-key fallback is intentionally inapplicable
++   * here. An INNER JOIN rejects deleted profiles and unbound APs without fail-open.
++   * Profile settings/rules remain loaded by the normal policy pipeline.
++   */
++  async findBoundAccessPointByToken(token: string): Promise<BoundAccessPointIdentity | null> {
++    return this.db.prepare(`
++      SELECT p.id, ap.id AS access_point_id, ap.name AS access_point_name
++      FROM access_points ap
++      INNER JOIN profiles p ON p.id = ap.profile_id
++      WHERE ap.token = ?
++      LIMIT 1
++    `).bind(token).first<BoundAccessPointIdentity>();
++  }
++
+   // --- Core Profile Methods ---
+   async getById(id: string): Promise<ProfileWithBloom | null> {
+     return await this.db.prepare("SELECT * FROM profiles WHERE id = ?")

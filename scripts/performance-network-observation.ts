@@ -16,7 +16,7 @@ async function main(){
   for(let i=0;i<21;i++){
    const q=buildDNSQuery('example.com','A');q[0]=0x53;q[1]=i;
    const t=performance.now();
-   try{await new Promise<void>((resolve,reject)=>{const req=session.request({':method':'POST',':path':p,'content-type':'application/dns-message',accept:'application/dns-message'});const b:Buffer[]=[];let status=0;req.setTimeout(10000,()=>req.destroy(new Error('timeout')));req.on('response',h=>status=Number(h[':status']));req.on('data',c=>b.push(c));req.on('error',reject);req.on('end',()=>{const r=Buffer.concat(b);if(status!==200||r.length<12||r[0]!==q[0]||r[1]!==q[1]||![0,3].includes(r[3]&15))reject(new Error('response invalid'));else resolve()});req.end(q)})}catch{errors++}
+   try{await new Promise<void>((resolve,reject)=>{const req=session.request({':method':'POST',':path':p,'content-type':'application/dns-message',accept:'application/dns-message'});const b:Buffer[]=[];let status=0;req.setTimeout(10000,()=>req.destroy(new Error('timeout')));req.on('response',h=>status=Number(h[':status']));req.on('data',c=>b.push(Buffer.isBuffer(c)?c:Buffer.from(c)));req.on('error',reject);req.on('end',()=>{const r=Buffer.concat(b);if(status!==200||r.length<12||r[0]!==q[0]||r[1]!==q[1]||![0,3].includes(r[3]&15))reject(new Error('response invalid'));else resolve()});req.end(q)})}catch{errors++}
    const elapsed=performance.now()-t;if(i===0)first=elapsed;else a.push(elapsed);
    await new Promise(r=>setTimeout(r,100));
   }

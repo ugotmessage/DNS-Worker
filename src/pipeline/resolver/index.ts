@@ -1,3 +1,4 @@
+import { getDnsCacheLifetime } from "../../utils/dns/cacheTtl";
 import { Context, DNSQuery, ProfileSettings, ResolutionResult } from "../../types";
 import { parseDNSAnswer, rewriteDNSPacketTTL } from "../../utils/dns";
 import { isSafeUrl } from "../../utils/validator";
@@ -108,12 +109,7 @@ export const pipelineResolver = {
         overrideTtl !== undefined ? parseDNSAnswer(answer) : echRes.parsedAnswers;
       const effectiveReason = echRes.effectiveReason;
 
-      const minTTL =
-        overrideTtl !== undefined
-          ? overrideTtl
-          : parsedAnswers.length > 0
-            ? Math.max(10, Math.min(...parsedAnswers.map((a) => a.ttl)))
-            : 60;
+      const minTTL = getDnsCacheLifetime(answer);
 
       const upstreamProtocol = resolveNormalizedUpstreamProtocol(
         transportRes.diagMethod,
