@@ -140,7 +140,7 @@ export class ProfileModel {
       .first();
 
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-      const apToken = generateZBase32Token(5);
+      const apToken = generateZBase32Token(26);
       const profileKey = profile.profile_key || apToken;
       
       const statements = [

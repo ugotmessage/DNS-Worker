@@ -1,0 +1,13 @@
+# Optional overlay. Prepare persistent volume ownership before enabling.
+# Never attach docker.sock, host home directories, or privileged mode.
+services:
+  dns-worker:
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m
+    pids_limit: 256
+    mem_limit: 768m
