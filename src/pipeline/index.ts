@@ -152,7 +152,7 @@ export const pipeline = {
       const now = Date.now();
       const remaining = Math.max(0, Math.floor((cached.expiresAt - now) / 1000));
       const elapsed = Math.max(0, (now - (cached.cachedAt ?? (cached.expiresAt - cached.ttl * 1000))) / 1000);
-      const response = ageDnsPacketTtls(cached.answer, elapsed, remaining);
+      const response = ageDnsPacketTtls(cached.answer, elapsed);
       if (response.length >= 2 && query.raw.length >= 2) {
         response[0] = query.raw[0];
         response[1] = query.raw[1];

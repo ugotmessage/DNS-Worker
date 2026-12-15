@@ -77,6 +77,7 @@
       "exit_code": 0
     }
   ],
-  "fixture_setup_retries": "Initial lab snapshot omitted web/src; three UI-helper-dependent tests were rerun after copying the original source, without changing app logic. Latest outcomes listed.",
-  "node_only_test": "test_ssrf_pool_guard uses Node builtin export stubbing; actual Bun connection guard additionally verified by research_http2_lookup_contract."
+  "fixture_setup_retries": "Original source dependencies are present; all 15 tests passed on the final correction.",
+  "node_only_test": "test_ssrf_pool_guard uses Node builtin export stubbing; actual Bun connection guard additionally verified by research_http2_lookup_contract.",
+  "revision": "final independent per-RR TTL aging"
 }

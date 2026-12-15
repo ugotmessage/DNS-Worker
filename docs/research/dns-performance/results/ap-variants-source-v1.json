@@ -1,0 +1,49 @@
+{
+  "base": "6e6f9e2d98eb66f86fc25398d48632d82ff5156c",
+  "runtime": "node",
+  "suite": "ap",
+  "variants": [
+    {
+      "variant": "reference",
+      "patches": [
+        "pool",
+        "validation",
+        "cache-correctness-v1"
+      ],
+      "source_sha256": {
+        "src/utils/http2Client.ts": "17dee40cf07ecbed0f3a910137acb71e9847d0922ac2f9e8e9576cf52ecc3290",
+        "src/pipeline/resolver/transport.ts": "ae4459d2e2ce34efc5dc79f9aae93b24b1aa980f89167863f10a11ffa105eebc",
+        "src/api/doh.ts": "54eb1089795287ef6209574ab815a656c976de2828c9e1b60b53fde2cef00d00",
+        "src/models/profile.ts": "b8e564420279f548b151f28f6d9b7b20397bfc6de0a0f0fb61b6a890d19fd08d",
+        "src/pipeline/cache.ts": "d7108ec7e35279562ce41df224bd787a38606bbd9840a66abccc253de84fbd3e",
+        "src/pipeline/index.ts": "94082471239edd230fcdeb190f2eab25babcca23d040307a573633028821f843",
+        "src/pipeline/resolver/observability.ts": "74fd0e378bca0ce9d559b70334637ac4e39f90a5a31bbcea7c77491a9a1698c0",
+        "src/utils/dns/cacheTtl.ts": "d80f42bd7b10c31e9b13997c56705a63982b954017503ee3709813760314bd5d",
+        "src/pipeline/resolver/index.ts": "f289dd522ed754733c78b80e637f51d3800386ba337feb168515d6b98e0bce9a",
+        "src/utils/geoip.ts": "f05e7f69118f9736dfc1227404ca959435baf3802413a9f11d914cbeb43988c6"
+      }
+    },
+    {
+      "variant": "optimized",
+      "patches": [
+        "pool",
+        "validation",
+        "cache-correctness-v1",
+        "ap-identity"
+      ],
+      "source_sha256": {
+        "src/utils/http2Client.ts": "17dee40cf07ecbed0f3a910137acb71e9847d0922ac2f9e8e9576cf52ecc3290",
+        "src/pipeline/resolver/transport.ts": "ae4459d2e2ce34efc5dc79f9aae93b24b1aa980f89167863f10a11ffa105eebc",
+        "src/api/doh.ts": "ea3f9dfd5b207d3e89a8fbd57f58929c7dfb5e73a912aa8da40fe44138544c75",
+        "src/models/profile.ts": "36525d32d71261c1fb61be82a823512ff44b130873652296236e053479ba6b0f",
+        "src/pipeline/cache.ts": "d7108ec7e35279562ce41df224bd787a38606bbd9840a66abccc253de84fbd3e",
+        "src/pipeline/index.ts": "94082471239edd230fcdeb190f2eab25babcca23d040307a573633028821f843",
+        "src/pipeline/resolver/observability.ts": "74fd0e378bca0ce9d559b70334637ac4e39f90a5a31bbcea7c77491a9a1698c0",
+        "src/utils/dns/cacheTtl.ts": "d80f42bd7b10c31e9b13997c56705a63982b954017503ee3709813760314bd5d",
+        "src/pipeline/resolver/index.ts": "f289dd522ed754733c78b80e637f51d3800386ba337feb168515d6b98e0bce9a",
+        "src/utils/geoip.ts": "f05e7f69118f9736dfc1227404ca959435baf3802413a9f11d914cbeb43988c6"
+      }
+    }
+  ],
+  "constraints": "Set externally; use identical CPU/memory/runtime/network for all variants."
+}

@@ -203,14 +203,16 @@ export function getDnsCacheLifetime(packet: Uint8Array): number {
 
 /**
  * Return a copy of `packet` with each non-OPT RR TTL reduced by
- * ceil(elapsedSeconds), capped at floor(maxRemainingSeconds), and never below 0.
+ * ceil(elapsedSeconds), with an optional TTL cap, and never below 0.
+ * Cache residency expiry is separate from individual wire TTLs.
+ * Negative SOA TTLs start at min(SOA TTL, SOA MINIMUM) per RFC 2308.
  * OPT (type 41) TTL / extended RCODE / flags are never modified.
  * High-bit and zero TTLs are treated as 0 (never extended).
  */
 export function ageDnsPacketTtls(
   packet: Uint8Array,
   elapsedSeconds: number,
-  maxRemainingSeconds: number
+  maxRemainingSeconds: number = Number.POSITIVE_INFINITY
 ): Uint8Array {
   const out = new Uint8Array(packet);
 
@@ -219,7 +221,7 @@ export function ageDnsPacketTtls(
   const elapsed = Number.isFinite(elapsedRaw)
     ? Math.max(0, Math.ceil(elapsedRaw))
     : 0;
-  const maxRemaining = Number.isFinite(maxRaw)
+  const maxRemaining = maxRaw === Number.POSITIVE_INFINITY ? maxRaw : Number.isFinite(maxRaw)
     ? Math.max(0, Math.floor(maxRaw))
     : 0;
 
@@ -255,7 +257,12 @@ export function ageDnsPacketTtls(
 
     if (type !== OPT_TYPE) {
       const rawTtl = readUint32(out, offset + 4);
-      const base = effectiveTtl(rawTtl);
+      let base = effectiveTtl(rawTtl);
+      const negative = (out[3] & 15) === 3 || anCount === 0;
+      if (negative && type === SOA_TYPE && i >= anCount && i < anCount + nsCount) {
+        const minimum = parseSoaMinimum(out, offset + 10, rdLength);
+        base = minimum === null ? 0 : Math.min(base, effectiveTtl(minimum));
+      }
       const aged = Math.max(0, Math.min(maxRemaining, base - elapsed));
       writeUint32(out, offset + 4, aged);
     }

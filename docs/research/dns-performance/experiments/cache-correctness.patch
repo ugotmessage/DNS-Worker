@@ -52,7 +52,7 @@ index 223cd377..652c8385 100644
    adguardMemoryMap.delete(profileId);
    if (clearBloom) {
 diff --git a/src/pipeline/index.ts b/src/pipeline/index.ts
-index 8e093561..5fa922bf 100644
+index 8e093561..457b0773 100644
 --- a/src/pipeline/index.ts
 +++ b/src/pipeline/index.ts
 @@ -1,6 +1,9 @@
@@ -85,7 +85,7 @@ index 8e093561..5fa922bf 100644
 +      const now = Date.now();
 +      const remaining = Math.max(0, Math.floor((cached.expiresAt - now) / 1000));
 +      const elapsed = Math.max(0, (now - (cached.cachedAt ?? (cached.expiresAt - cached.ttl * 1000))) / 1000);
-+      const response = ageDnsPacketTtls(cached.answer, elapsed, remaining);
++      const response = ageDnsPacketTtls(cached.answer, elapsed);
        if (response.length >= 2 && query.raw.length >= 2) {
          response[0] = query.raw[0];
          response[1] = query.raw[1];
@@ -239,10 +239,10 @@ index f1207fe6..12849ab1 100644
        }
 diff --git a/src/utils/dns/cacheTtl.ts b/src/utils/dns/cacheTtl.ts
 new file mode 100644
-index 00000000..aa96d5e7
+index 00000000..6afed20a
 --- /dev/null
 +++ b/src/utils/dns/cacheTtl.ts
-@@ -0,0 +1,267 @@
+@@ -0,0 +1,274 @@
 +import { decodeName } from "./decoder";
 +
 +const OPT_TYPE = 41;
@@ -448,14 +448,16 @@ index 00000000..aa96d5e7
 +
 +/**
 + * Return a copy of `packet` with each non-OPT RR TTL reduced by
-+ * ceil(elapsedSeconds), capped at floor(maxRemainingSeconds), and never below 0.
++ * ceil(elapsedSeconds), with an optional TTL cap, and never below 0.
++ * Cache residency expiry is separate from individual wire TTLs.
++ * Negative SOA TTLs start at min(SOA TTL, SOA MINIMUM) per RFC 2308.
 + * OPT (type 41) TTL / extended RCODE / flags are never modified.
 + * High-bit and zero TTLs are treated as 0 (never extended).
 + */
 +export function ageDnsPacketTtls(
 +  packet: Uint8Array,
 +  elapsedSeconds: number,
-+  maxRemainingSeconds: number
++  maxRemainingSeconds: number = Number.POSITIVE_INFINITY
 +): Uint8Array {
 +  const out = new Uint8Array(packet);
 +
@@ -464,7 +466,7 @@ index 00000000..aa96d5e7
 +  const elapsed = Number.isFinite(elapsedRaw)
 +    ? Math.max(0, Math.ceil(elapsedRaw))
 +    : 0;
-+  const maxRemaining = Number.isFinite(maxRaw)
++  const maxRemaining = maxRaw === Number.POSITIVE_INFINITY ? maxRaw : Number.isFinite(maxRaw)
 +    ? Math.max(0, Math.floor(maxRaw))
 +    : 0;
 +
@@ -500,7 +502,12 @@ index 00000000..aa96d5e7
 +
 +    if (type !== OPT_TYPE) {
 +      const rawTtl = readUint32(out, offset + 4);
-+      const base = effectiveTtl(rawTtl);
++      let base = effectiveTtl(rawTtl);
++      const negative = (out[3] & 15) === 3 || anCount === 0;
++      if (negative && type === SOA_TYPE && i >= anCount && i < anCount + nsCount) {
++        const minimum = parseSoaMinimum(out, offset + 10, rdLength);
++        base = minimum === null ? 0 : Math.min(base, effectiveTtl(minimum));
++      }
 +      const aged = Math.max(0, Math.min(maxRemaining, base - elapsed));
 +      writeUint32(out, offset + 4, aged);
 +    }

@@ -5,15 +5,14 @@
     "src/api/doh.ts": "ea3f9dfd5b207d3e89a8fbd57f58929c7dfb5e73a912aa8da40fe44138544c75",
     "src/models/profile.ts": "36525d32d71261c1fb61be82a823512ff44b130873652296236e053479ba6b0f",
     "src/pipeline/cache.ts": "d7108ec7e35279562ce41df224bd787a38606bbd9840a66abccc253de84fbd3e",
-    "src/pipeline/index.ts": "94082471239edd230fcdeb190f2eab25babcca23d040307a573633028821f843",
+    "src/pipeline/index.ts": "64ec9e2c701a4bcf9a21d1ede8508b145983a10757a805f3ad3a378a45e1b40d",
     "src/pipeline/resolver/index.ts": "f289dd522ed754733c78b80e637f51d3800386ba337feb168515d6b98e0bce9a",
     "src/pipeline/resolver/observability.ts": "74fd0e378bca0ce9d559b70334637ac4e39f90a5a31bbcea7c77491a9a1698c0",
     "src/pipeline/resolver/transport.ts": "ae4459d2e2ce34efc5dc79f9aae93b24b1aa980f89167863f10a11ffa105eebc",
-    "src/utils/dns/cacheTtl.ts": "d80f42bd7b10c31e9b13997c56705a63982b954017503ee3709813760314bd5d",
+    "src/utils/dns/cacheTtl.ts": "a361cd045afaa192c30d5091db8b8f3c96a5239bb5aa46a2ad03aa54e798fd42",
     "src/utils/geoip.ts": "f05e7f69118f9736dfc1227404ca959435baf3802413a9f11d914cbeb43988c6",
     "src/utils/http2Client.ts": "17dee40cf07ecbed0f3a910137acb71e9847d0922ac2f9e8e9576cf52ecc3290"
   },
-  "format_only_followup": "observability.ts restores three empty lines to exactly match the lab snapshot; no semantic change",
   "full_final": {
     "file": "final-bun.json",
     "n_per_trial": 100,
@@ -53,5 +52,8 @@
   "tool_revision_notes": "baseline original client; corrected direct cold-session ownership; final uses per-stream timeout timers plus app/cgroup metrics. AP SQL A/B uses identical final harness.",
   "baseline_report": "BASELINE.md",
   "component_patches": "../experiments",
-  "raw_profile": "worker-pre-auth.cpuprofile"
+  "raw_profile": "worker-pre-auth.cpuprofile",
+  "post_review_correction": "Individual wire RR TTL aging independent of RAM expiry; negative SOA MINIMUM ages too. Full matrix and matched positive comparison rerun on this source.",
+  "prior_full_source_snapshot": "pre-per-rr-tested-source.json",
+  "historical_ap_ab_patch": "../experiments/cache-correctness-v1.patch"
 }

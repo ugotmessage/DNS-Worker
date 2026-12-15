@@ -5,97 +5,97 @@
       "test": "test_ssrf_pool_guard",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.365
+      "elapsed_seconds": 0.324
     },
     {
       "test": "test_dns_cache_ttl",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.22
+      "elapsed_seconds": 0.155
     },
     {
       "test": "test_http2_pool_concurrency",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.161
+      "elapsed_seconds": 0.165
     },
     {
       "test": "test_geoip_singleflight",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.183
+      "elapsed_seconds": 0.186
     },
     {
       "test": "test_cache_publication",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.431
+      "elapsed_seconds": 0.424
     },
     {
       "test": "test_performance_security",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.425
+      "elapsed_seconds": 0.433
     },
     {
       "test": "test_hybrid_routing",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.157
+      "elapsed_seconds": 0.162
     },
     {
       "test": "test_performance_harness",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 1.36
+      "elapsed_seconds": 1.368
     },
     {
       "test": "test_memory_lifecycle",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 20.633
+      "elapsed_seconds": 21.692
     },
     {
       "test": "test_adguard_hybrid_pipeline",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.361
+      "elapsed_seconds": 1.875
     },
     {
       "test": "test_log_protocol_and_dest_flag",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.215
+      "elapsed_seconds": 0.295
     },
     {
       "test": "test_log_budget_and_rollup",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.182
+      "elapsed_seconds": 0.254
     },
     {
       "test": "test_log_retention_options",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.317
+      "elapsed_seconds": 0.541
     },
     {
       "test": "test_security_audit_round3",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.347
+      "elapsed_seconds": 0.871
     },
     {
       "test": "test_http3_transport",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.417
+      "elapsed_seconds": 0.577
     },
     {
       "test": "test_cache_purge",
       "passed": true,
       "exit_code": 0,
-      "elapsed_seconds": 0.208
+      "elapsed_seconds": 0.24
     }
   ]
 }

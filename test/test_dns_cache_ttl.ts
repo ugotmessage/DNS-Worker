@@ -301,6 +301,8 @@ async function runTests() {
       ]
     });
     assert.strictEqual(getDnsCacheLifetime(nx), 100);
+    const agedNx = ageDnsPacketTtls(nx, 3);
+    assert.equal(readTtlAt(agedNx, findRrHeaderOffsets(agedNx)[0] + 4), 97, "Negative SOA TTL must age MINIMUM too");
 
     // SOA TTL 50, MINIMUM 200 → 50
     const nx2 = buildPacket({
@@ -574,6 +576,14 @@ async function runTests() {
     console.log("  Passed.");
   }
 
+  const mixed = buildPacket({qd: {nameBytes: encodeName("mixed.test")},
+    answers: [{nameBytes: pointerTo(12), type: 1, ttl: 30, rdata: [203,0,113,10]}],
+    additional: [{nameBytes: encodeName("other.test"), type: 28, ttl: 600, rdata: new Array(16).fill(0)}]});
+  const agedMixed = ageDnsPacketTtls(mixed, 3);
+  const headers = findRrHeaderOffsets(agedMixed);
+  assert.equal(getDnsCacheLifetime(mixed), 30);
+  assert.equal(readTtlAt(agedMixed, headers[0] + 4), 27);
+  assert.equal(readTtlAt(agedMixed, headers[1] + 4), 597, "Longer RR must not be flattened to cache residency expiry");
   const oversized = new Uint8Array(65536);
   assert.equal(getDnsCacheLifetime(oversized), 0, "Oversized DNS messages must not be cached");
   console.log("\n>>> All DNS cache TTL tests passed (including wire-size limit).");

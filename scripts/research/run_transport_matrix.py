@@ -31,7 +31,7 @@ variants = [
     ('validation-only', ['validation']), ('combined', ['pool', 'validation'])
 ]
 if args.suite == 'ap':
-    common = ['pool', 'validation', 'cache-correctness']
+    common = ['pool', 'validation', 'cache-correctness-v1']
     variants = [('reference', common), ('optimized', common + ['ap-identity'])]
 manifest = {
     'base': base, 'runtime': args.runtime, 'suite': args.suite, 'variants': [],

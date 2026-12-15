@@ -121,3 +121,11 @@ patches, then adds only `ap-identity.patch` to the optimized variant. Both run t
 same final full-log harness (`C64`, `1000 × 3`, warmed cache + BLOCK). CPU/memory limits
 are set externally. `--dry-run` checks extraction/patch application and source hashes
 without contacting an upstream.
+
+The historical AP SQL A/B deliberately uses `cache-correctness-v1.patch` on both sides
+to reproduce the published measurements. That version conservatively capped all wire
+TTLs at the shared cache expiry. The final application instead ages each RR independently
+and handles negative SOA MINIMUM before aging; memory residency still expires at the
+shortest valid lifetime / 300s cap. Mixed-record integration regressions and a new full
+benchmark matrix verify the correction. Current `cache-correctness.patch` represents
+that final behavior; the v1 patch remains only as a reproducibility artifact.

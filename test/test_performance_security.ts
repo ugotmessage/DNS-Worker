@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createSyntheticFixture, cleanupSyntheticFixture } from '../scripts/research/synthetic_db';
 import { initNodeGlobals } from '../src/serverfull/cache';
 import { handleDoHRequest } from '../src/api/doh';
-import { buildDNSQuery, buildResponse, parseDNSAnswer } from '../src/utils/dns';
+import { buildDNSQuery, buildResponseMulti, parseDNSAnswer } from '../src/utils/dns';
 import { buildDnsQueryVariantKey, computeDnsCacheKey, setCachedDnsEntry, dnsCache, clearLocalProfileCache } from '../src/pipeline/cache';
 import { invalidateProfileLogKeyCache } from '../src/pipeline/logBatcher';
 import { flushLogBatch } from '../src/pipeline/logBatcher';
@@ -15,11 +15,11 @@ async function main() {
  const domain='cached.example.com';
  const makeReq=()=>new Request('https://doh.dns.local/'+f.accessToken,{method:'POST',headers:{'content-type':'application/dns-message','CF-Connecting-IP':'127.0.0.1'},body:buildDNSQuery(domain,'A') as any});
  const seedQuery=buildDNSQuery(domain,'A');const key=await computeDnsCacheKey(f.profileId,domain,'A',buildDnsQueryVariantKey(makeReq(),seedQuery));
- const answer=buildResponse(seedQuery,'A','203.0.113.10',60,0);
+ const answer=buildResponseMulti(seedQuery,[{type:'A',value:'203.0.113.10',ttl:60},{name:'alias.example.com',type:'CNAME',value:domain,ttl:600}]);
  setCachedDnsEntry(key,{profileId:f.profileId,answer,ttl:60,action:'PASS',expiresAt:Date.now()+60000,cachedAt:Date.now()-2100} as any);
  const request=async(token=f.accessToken,db:any=f.db)=>handleDoHRequest(makeReq(),{...env,DB:db},ctx,token,true);
  try {
-  for(let i=0;i<3;i++){const r=await request();assert.equal(r.status,200);const bytes=new Uint8Array(await r.arrayBuffer());assert.ok(parseDNSAnswer(bytes)[0].ttl<=58,'Wire TTL must age');}
+  for(let i=0;i<3;i++){const r=await request();assert.equal(r.status,200);const bytes=new Uint8Array(await r.arrayBuffer());assert.ok(parseDNSAnswer(bytes)[0].ttl<=58,'Wire TTL must age');assert.ok(parseDNSAnswer(bytes)[1].ttl>500,'Longer RR retains its own TTL beyond memory expiry');}
   await new Promise(r=>setTimeout(r,80));await flushLogBatch(env);
   assert.equal((await f.db.prepare('SELECT COUNT(*) AS c FROM logs').first<any>())?.c,3,'All cache hits must persist a query log');
   assert.equal((await request('x'.repeat(26))).status,404);

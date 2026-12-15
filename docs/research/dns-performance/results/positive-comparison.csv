@@ -17,6 +17,6 @@ positive-candidate-bun.json,worker_cold_cache,16,reused_connection,300,50.95,43.
 positive-candidate-bun.json,direct_upstream,64,cold_connection,300,228.996,156.2502,492.413,546.7496,206.1319,0.0,0.0,,,,
 positive-candidate-bun.json,direct_upstream,64,reused_connection,300,24.5743,32.4814,38.8438,39.4069,2287.4884,0.0,0.0,,,,
 positive-candidate-bun.json,worker_cold_cache,64,reused_connection,300,131.0279,129.3237,167.5618,176.6195,377.6127,0.0,0.0,92.5207,87.3047,300,300
-final-positive-bun.json,direct_upstream,1,cold_connection,300,23.9663,22.7784,29.3162,39.6255,41.1828,0.0,0.0,,,,
-final-positive-bun.json,direct_upstream,1,reused_connection,300,3.4865,3.1203,4.1592,6.4259,276.3271,0.0,0.0,,,,
-final-positive-bun.json,worker_cold_cache,1,reused_connection,300,7.2351,6.1973,9.5819,30.2432,133.1509,0.0,0.0,71.697,82.8281,300,300
+final-positive-bun.json,direct_upstream,1,cold_connection,300,23.6934,22.6789,27.4366,39.7132,41.6667,0.0,0.0,,,,
+final-positive-bun.json,direct_upstream,1,reused_connection,300,3.42,3.0649,4.1519,5.5117,283.2389,0.0,0.0,,,,
+final-positive-bun.json,worker_cold_cache,1,reused_connection,300,7.0043,5.8977,9.5966,25.8797,137.0278,0.0,0.0,74.3304,83.8086,300,300

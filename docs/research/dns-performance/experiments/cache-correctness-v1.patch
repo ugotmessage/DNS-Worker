@@ -1,0 +1,541 @@
+diff --git a/src/pipeline/cache.ts b/src/pipeline/cache.ts
+index 223cd377..652c8385 100644
+--- a/src/pipeline/cache.ts
++++ b/src/pipeline/cache.ts
+@@ -12,6 +12,10 @@ export interface DnsCacheEntry {
+   action: "PASS";
+   reason?: string;
+   expiresAt: number;
++  cachedAt?: number;
++  upstream?: string;
++  ecs?: string;
++  upstreamProtocol?: string;
+ }
+ 
+ export interface ConfigCacheEntry {
+@@ -115,6 +119,8 @@ export const dnsCache = new SizeCappedMap<string, DnsCacheEntry>(
+ );
+ 
+ let lastDnsSweepAt = 0;
++let dnsCacheGeneration = 0;
++export function getDnsCacheGeneration(): number { return dnsCacheGeneration; }
+ 
+ const CACHE_KEY_TEXT_ENCODER = new TextEncoder();
+ 
+@@ -173,7 +179,11 @@ export function buildDnsQueryVariantKey(request: Request, queryRaw: Uint8Array):
+     const parts = clientIp.split(":").slice(0, 3);
+     if (parts.length > 0) ecsBucket = `${parts.join(":")}::/48`;
+   }
+-  return `${cdFlag}:${hasAr}:${ecsBucket}`;
++  // Preserve all query semantics (including DO, EDNS options and QCLASS).
++  // Exclude only transaction ID. This string is immediately hashed, never stored
++  // as a plaintext cache key; the caller must capture it before query zeroization.
++  const wire = Array.from(queryRaw.subarray(2), b => b.toString(16).padStart(2, "0")).join("");
++  return `${cdFlag}:${hasAr}:${ecsBucket}:${wire}`;
+ }
+ 
+ /**
+@@ -269,6 +279,7 @@ export function setCachedDnsEntry(cacheKey: string, entry: DnsCacheEntry, now: n
+   }
+   dnsCache.set(cacheKey, {
+     ...entry,
++    cachedAt: entry.cachedAt ?? now,
+     answer: new Uint8Array(entry.answer),
+   });
+ }
+@@ -452,6 +463,7 @@ export async function clearLocalProfileCache(
+   clearBloom: boolean = true,
+   clearL2: boolean = true
+ ): Promise<void> {
++  dnsCacheGeneration++;
+   configCache.delete(profileId);
+   adguardMemoryMap.delete(profileId);
+   if (clearBloom) {
+diff --git a/src/pipeline/index.ts b/src/pipeline/index.ts
+index 8e093561..5fa922bf 100644
+--- a/src/pipeline/index.ts
++++ b/src/pipeline/index.ts
+@@ -1,6 +1,9 @@
++import { ageDnsPacketTtls } from "../utils/dns/cacheTtl";
++import { recordSuccessAndCache } from "./resolver/observability";
++import { getProfileLogPublicKey } from "./logBatcher";
+ import { Context, DNSQuery, ProfileSettings, ResolutionResult } from "../types";
+ import { DEFAULT_FAIL_OPEN_UPSTREAM } from "../constants/presets";
+-import { buildResponse } from "../utils/dns";
++import { buildResponse, parseDNSAnswer } from "../utils/dns";
+ import {
+   buildDnsQueryVariantKey,
+   computeDnsCacheKey,
+@@ -136,19 +139,33 @@ export const pipeline = {
+       computeDnsCacheKeySync(context.profileId, query.name, query.type, cacheVariant) ??
+       (await computeDnsCacheKey(context.profileId, query.name, query.type, cacheVariant));
+     const cached = getCachedDnsEntry(dnsCacheKey);
+-    if (cached) {
++    // Loading the cached config retains current logging/privacy policy on hits.
++    const hitConfig = cached ? await pipelineConfig.load(context, track) : null;
++    let mayServeCache = false;
++    if (cached && hitConfig && Number(hitConfig.settings.log_retention_days) !== 0) {
++      try { mayServeCache = !(await getProfileLogPublicKey(context.env.DB, context.profileId)); }
++      catch { mayServeCache = false; }
++    }
++    if (cached && hitConfig && mayServeCache && getCachedDnsEntry(dnsCacheKey) === cached) {
+       // 这里的 cached.answer 已经是完整的 DNS 报文
+       // 关键：DNS ID 必须匹配原始查询。ID 位于报文的前 2 字节。
+-      const response = new Uint8Array(cached.answer);
++      const now = Date.now();
++      const remaining = Math.max(0, Math.floor((cached.expiresAt - now) / 1000));
++      const elapsed = Math.max(0, (now - (cached.cachedAt ?? (cached.expiresAt - cached.ttl * 1000))) / 1000);
++      const response = ageDnsPacketTtls(cached.answer, elapsed, remaining);
+       if (response.length >= 2 && query.raw.length >= 2) {
+         response[0] = query.raw[0];
+         response[1] = query.raw[1];
+       }
+ 
++      recordSuccessAndCache(request, query, context, hitConfig.settings, "PASS",
++        cached.reason || "Memory Cache", parseDNSAnswer(response), response, remaining,
++        cached.upstream || hitConfig.settings.upstream?.[0] || "", cached.ecs,
++        cached.upstreamProtocol, false); // Log every hit; never refresh its expiry.
+       track('dns_cache_mem');
+       return finalize({
+         answer: response,
+-        ttl: Math.ceil((cached.expiresAt - Date.now()) / 1000),
++        ttl: remaining,
+         action: cached.action,
+         reason: cached.reason
+       });
+diff --git a/src/pipeline/resolver/index.ts b/src/pipeline/resolver/index.ts
+index 8d51ec87..af3ec8c1 100644
+--- a/src/pipeline/resolver/index.ts
++++ b/src/pipeline/resolver/index.ts
+@@ -1,3 +1,4 @@
++import { getDnsCacheLifetime } from "../../utils/dns/cacheTtl";
+ import { Context, DNSQuery, ProfileSettings, ResolutionResult } from "../../types";
+ import { parseDNSAnswer, rewriteDNSPacketTTL } from "../../utils/dns";
+ import { isSafeUrl } from "../../utils/validator";
+@@ -108,12 +109,7 @@ export const pipelineResolver = {
+         overrideTtl !== undefined ? parseDNSAnswer(answer) : echRes.parsedAnswers;
+       const effectiveReason = echRes.effectiveReason;
+ 
+-      const minTTL =
+-        overrideTtl !== undefined
+-          ? overrideTtl
+-          : parsedAnswers.length > 0
+-            ? Math.max(10, Math.min(...parsedAnswers.map((a) => a.ttl)))
+-            : 60;
++      const minTTL = getDnsCacheLifetime(answer);
+ 
+       const upstreamProtocol = resolveNormalizedUpstreamProtocol(
+         transportRes.diagMethod,
+diff --git a/src/pipeline/resolver/observability.ts b/src/pipeline/resolver/observability.ts
+index f1207fe6..12849ab1 100644
+--- a/src/pipeline/resolver/observability.ts
++++ b/src/pipeline/resolver/observability.ts
+@@ -4,9 +4,10 @@ import {
+   buildDnsQueryVariantKey,
+   computeDnsCacheKey,
+   MAX_DNS_CACHE_TTL_SEC,
++  getDnsCacheGeneration,
+   setCachedDnsEntry
+ } from "../cache";
+-import { enqueueLog, hasProfileE2eeConfigured } from "../logBatcher";
++import { enqueueLog, getProfileLogPublicKey } from "../logBatcher";
+ import { UpstreamHttpError, ParsedDNSAnswerRecord } from "./types";
+ 
+ /**
+@@ -21,7 +22,7 @@ import { UpstreamHttpError, ParsedDNSAnswerRecord } from "./types";
+  * @param effectiveReason - Resolution reason note.
+  * @param parsedAnswers - Decoded DNS answer records.
+  * @param answer - Raw wire-format DNS answer.
+- * @param minTTL - Minimum TTL across answers (bounded between 10 and 3600 seconds).
++ * @param minTTL - Conservative cache lifetime derived from wire TTLs (zero means no cache).
+  * @param rawUpstreamUrl - Upstream URL or stamp string.
+  * @param ecs - Normalized ECS string if applied.
+  */
+@@ -37,9 +38,37 @@ export function recordSuccessAndCache(
+   minTTL: number,
+   rawUpstreamUrl: string,
+   ecs?: string,
+-  upstreamProtocol?: string
++  upstreamProtocol?: string,
++  cacheResult = true
+ ): void {
+   const clientIp = request.headers.get("CF-Connecting-IP") || "127.0.0.1";
++  const receivedAt = Date.now();
++  const resolutionLatency = receivedAt - context.startTime;
++  // Capture request bytes before the handler's finally block zeroizes query.raw.
++  const cacheVariant = cacheResult ? buildDnsQueryVariantKey(request, query.raw) : "";
++  const generation = getDnsCacheGeneration();
++  if (cacheResult && minTTL > 0 && Number(settings.log_retention_days) !== 0) {
++    context.ctx.waitUntil((async () => {
++      try {
++        // Fail closed on key lookup errors; never cache E2EE plaintext answers.
++        if (await getProfileLogPublicKey(context.env.DB, context.profileId)) return;
++        const cacheKey = await computeDnsCacheKey(context.profileId, query.name, query.type, cacheVariant);
++        if (getDnsCacheGeneration() !== generation) return;
++        const ttl = Math.min(minTTL, MAX_DNS_CACHE_TTL_SEC);
++        const pauseExpiry = settings.pause_filtering?.enabled && settings.pause_filtering.expires_at > 0
++          ? settings.pause_filtering.expires_at * 1000 : Infinity;
++        const expiresAt = Math.min(receivedAt + ttl * 1000, pauseExpiry);
++        const rcode = answer.length >= 12 ? answer[3] & 15 : -1;
++        if (expiresAt > Date.now() && (rcode === 0 || rcode === 3)) {
++          setCachedDnsEntry(cacheKey, {
++            profileId: context.profileId, answer, ttl, action, reason: effectiveReason,
++            expiresAt, cachedAt: receivedAt, upstream: rawUpstreamUrl, ecs, upstreamProtocol
++          });
++        }
++      } catch { /* Key/config uncertainty must skip caching; logs run independently. */ }
++    })());
++  }
++
+ 
+   context.ctx.waitUntil(
+     (async () => {
+@@ -76,7 +105,7 @@ export function recordSuccessAndCache(
+         }
+ 
+         const clientCountry = await clientCountryPromise;
+-        const latency = Date.now() - context.startTime;
++        const latency = resolutionLatency;
+         enqueueLog(
+           {
+             profile_id: context.profileId,
+@@ -104,37 +133,7 @@ export function recordSuccessAndCache(
+           context.ctx
+         );
+ 
+-        const rcode = answer.length >= 12 ? answer[3] & 0x0f : -1;
+-        const isZeroRetention = Number(settings.log_retention_days) === 0;
+-        const hasE2ee = await hasProfileE2eeConfigured(context.env.DB, context.profileId);
+ 
+-        // Zero-retention and E2EE profiles skip Worker in-memory DNS caching completely
+-        if (!isZeroRetention && !hasE2ee) {
+-          const maxCacheTtlSec = Math.max(
+-            1,
+-            Math.min(minTTL, MAX_DNS_CACHE_TTL_SEC)
+-          );
+-          const pauseExpiresMs =
+-            settings.pause_filtering?.enabled &&
+-            settings.pause_filtering?.expires_at &&
+-            settings.pause_filtering.expires_at > 0
+-              ? settings.pause_filtering.expires_at * 1000
+-              : Infinity;
+-          const cacheExpiresAt = Math.min(Date.now() + maxCacheTtlSec * 1000, pauseExpiresMs);
+-
+-          if (answer.length >= 12 && cacheExpiresAt > Date.now() && (rcode === 0 || rcode === 3)) {
+-            const cacheVariant = buildDnsQueryVariantKey(request, query.raw);
+-            const cacheKey = await computeDnsCacheKey(context.profileId, query.name, query.type, cacheVariant);
+-            setCachedDnsEntry(cacheKey, {
+-              profileId: context.profileId,
+-              answer,
+-              ttl: maxCacheTtlSec,
+-              action,
+-              reason: effectiveReason,
+-              expiresAt: cacheExpiresAt
+-            });
+-          }
+-        }
+       } catch {
+         // Ignore non-critical background caching errors
+       }
+diff --git a/src/utils/dns/cacheTtl.ts b/src/utils/dns/cacheTtl.ts
+new file mode 100644
+index 00000000..aa96d5e7
+--- /dev/null
++++ b/src/utils/dns/cacheTtl.ts
+@@ -0,0 +1,267 @@
++import { decodeName } from "./decoder";
++
++const OPT_TYPE = 41;
++const SOA_TYPE = 6;
++const TTL_HIGH_BIT = 0x80000000;
++
++/** Read unsigned 16-bit big-endian value. */
++function readUint16(buf: Uint8Array, offset: number): number {
++  return (buf[offset] << 8) | buf[offset + 1];
++}
++
++/** Read unsigned 32-bit big-endian value. */
++function readUint32(buf: Uint8Array, offset: number): number {
++  return (
++    ((buf[offset] << 24) |
++      (buf[offset + 1] << 16) |
++      (buf[offset + 2] << 8) |
++      buf[offset + 3]) >>>
++    0
++  );
++}
++
++/** Write unsigned 32-bit big-endian value. */
++function writeUint32(buf: Uint8Array, offset: number, value: number): void {
++  buf[offset] = (value >>> 24) & 0xff;
++  buf[offset + 1] = (value >>> 16) & 0xff;
++  buf[offset + 2] = (value >>> 8) & 0xff;
++  buf[offset + 3] = value & 0xff;
++}
++
++/**
++ * Effective DNS TTL per RFC 2181: high-bit values are treated as zero.
++ * Never treats a zero or high-bit TTL as a positive lifetime.
++ */
++function effectiveTtl(rawTtl: number): number {
++  if (rawTtl === 0 || rawTtl >= TTL_HIGH_BIT) return 0;
++  return rawTtl;
++}
++
++/**
++ * Parse SOA RDATA: compressed MNAME + RNAME, then exactly 20 fixed bytes.
++ * Returns SOA MINIMUM, or null if malformed.
++ */
++function parseSoaMinimum(
++  packet: Uint8Array,
++  rdataOffset: number,
++  rdLength: number
++): number | null {
++  const rdataEnd = rdataOffset + rdLength;
++  if (rdataEnd > packet.length) return null;
++
++  const mname = decodeName(packet, rdataOffset);
++  if (mname.read === 0) return null;
++  let pos = rdataOffset + mname.read;
++  if (pos > rdataEnd) return null;
++
++  const rname = decodeName(packet, pos);
++  if (rname.read === 0) return null;
++  pos += rname.read;
++  if (pos > rdataEnd) return null;
++
++  // SERIAL/REFRESH/RETRY/EXPIRE/MINIMUM = exactly 20 octets after the names
++  if (pos + 20 !== rdataEnd) return null;
++
++  return readUint32(packet, pos + 16);
++}
++
++interface ParsedRr {
++  type: number;
++  ttl: number;
++  /** True when this RR sits in the authority (NS) section. */
++  inAuthority: boolean;
++  soaMinimum: number | null;
++}
++
++/**
++ * Walk question + all RR sections. Returns null when the packet is unsafe,
++ * truncated, or not fully consumed.
++ */
++function parseAllRecords(packet: Uint8Array): {
++  rcode: number;
++  anCount: number;
++  records: ParsedRr[];
++} | null {
++  if (packet.length < 12 || packet.length > 65535) return null;
++
++  const flags = packet[2];
++  const flags2 = packet[3];
++  const qr = (flags & 0x80) !== 0;
++  const opcode = (flags >> 3) & 0x0f;
++  const tc = (flags & 0x02) !== 0;
++  const rcode = flags2 & 0x0f;
++
++  const qdCount = readUint16(packet, 4);
++  const anCount = readUint16(packet, 6);
++  const nsCount = readUint16(packet, 8);
++  const arCount = readUint16(packet, 10);
++
++  // Cacheable responses only: QR=1, TC=0, OPCODE=0, QD=1, RCODE 0 or 3
++  if (!qr || tc || opcode !== 0 || qdCount !== 1) return null;
++  if (rcode !== 0 && rcode !== 3) return null;
++
++  let offset = 12;
++
++  // Question
++  const qname = decodeName(packet, offset);
++  if (qname.read === 0 || qname.name.length > 253) return null;
++  offset += qname.read;
++  if (offset + 4 > packet.length) return null;
++  offset += 4; // QTYPE + QCLASS
++
++  const records: ParsedRr[] = [];
++  const sections: Array<{ count: number; inAuthority: boolean }> = [
++    { count: anCount, inAuthority: false },
++    { count: nsCount, inAuthority: true },
++    { count: arCount, inAuthority: false }
++  ];
++
++  for (const section of sections) {
++    for (let i = 0; i < section.count; i++) {
++      if (offset >= packet.length) return null;
++
++      const name = decodeName(packet, offset);
++      if (name.read === 0 || name.name.length > 253) return null;
++      offset += name.read;
++
++      // TYPE(2) + CLASS(2) + TTL(4) + RDLENGTH(2)
++      if (offset + 10 > packet.length) return null;
++
++      const type = readUint16(packet, offset);
++      const ttl = readUint32(packet, offset + 4);
++      const rdLength = readUint16(packet, offset + 8);
++      offset += 10;
++
++      if (offset + rdLength > packet.length) return null;
++
++      let soaMinimum: number | null = null;
++      if (type === SOA_TYPE) {
++        soaMinimum = parseSoaMinimum(packet, offset, rdLength);
++        if (soaMinimum === null) return null;
++      }
++
++      records.push({
++        type,
++        ttl,
++        inAuthority: section.inAuthority,
++        soaMinimum
++      });
++
++      offset += rdLength;
++    }
++  }
++
++  // Prefer reject trailing bytes — entire packet must be consumed
++  if (offset !== packet.length) return null;
++
++  return { rcode, anCount, records };
++}
++
++/**
++ * Conservative DNS answer-cache lifetime in seconds.
++ *
++ * Returns 0 for unsafe, uncacheable, malformed, truncated, or non-cacheable RCODE
++ * packets. Positive answers use the minimum effective TTL across all non-OPT RRs
++ * (answer, authority, and additional). NXDOMAIN and NOERROR/NODATA require an
++ * authority SOA and use min(SOA TTL, SOA MINIMUM) per RFC 2308, also minimized
++ * with any other non-OPT RR TTLs.
++ */
++export function getDnsCacheLifetime(packet: Uint8Array): number {
++  const parsed = parseAllRecords(packet);
++  if (!parsed) return 0;
++
++  const { rcode, anCount, records } = parsed;
++  const isNegative = rcode === 3 || anCount === 0;
++
++  let minLifetime = Number.POSITIVE_INFINITY;
++  let sawAuthoritySoa = false;
++  let soaNegativeTtl = Number.POSITIVE_INFINITY;
++
++  for (const rr of records) {
++    if (rr.type === OPT_TYPE) continue;
++
++    const ttl = effectiveTtl(rr.ttl);
++
++    if (isNegative && rr.type === SOA_TYPE && rr.inAuthority) {
++      sawAuthoritySoa = true;
++      // soaMinimum was validated during parse
++      const minimum = effectiveTtl(rr.soaMinimum!);
++      soaNegativeTtl = Math.min(soaNegativeTtl, ttl, minimum);
++    }
++
++    minLifetime = Math.min(minLifetime, ttl);
++  }
++
++  if (isNegative) {
++    if (!sawAuthoritySoa) return 0;
++    minLifetime = Math.min(minLifetime, soaNegativeTtl);
++  }
++
++  if (!Number.isFinite(minLifetime)) return 0;
++  return Math.max(0, minLifetime);
++}
++
++/**
++ * Return a copy of `packet` with each non-OPT RR TTL reduced by
++ * ceil(elapsedSeconds), capped at floor(maxRemainingSeconds), and never below 0.
++ * OPT (type 41) TTL / extended RCODE / flags are never modified.
++ * High-bit and zero TTLs are treated as 0 (never extended).
++ */
++export function ageDnsPacketTtls(
++  packet: Uint8Array,
++  elapsedSeconds: number,
++  maxRemainingSeconds: number
++): Uint8Array {
++  const out = new Uint8Array(packet);
++
++  const elapsedRaw = Number(elapsedSeconds);
++  const maxRaw = Number(maxRemainingSeconds);
++  const elapsed = Number.isFinite(elapsedRaw)
++    ? Math.max(0, Math.ceil(elapsedRaw))
++    : 0;
++  const maxRemaining = Number.isFinite(maxRaw)
++    ? Math.max(0, Math.floor(maxRaw))
++    : 0;
++
++  if (out.length < 12) return out;
++
++  const qdCount = readUint16(out, 4);
++  const anCount = readUint16(out, 6);
++  const nsCount = readUint16(out, 8);
++  const arCount = readUint16(out, 10);
++  const rrTotal = anCount + nsCount + arCount;
++
++  let offset = 12;
++
++  for (let i = 0; i < qdCount; i++) {
++    if (offset >= out.length) return out;
++    const { read } = decodeName(out, offset);
++    if (read === 0) return out;
++    offset += read + 4;
++    if (offset > out.length) return out;
++  }
++
++  for (let i = 0; i < rrTotal; i++) {
++    if (offset >= out.length) return out;
++    const { read } = decodeName(out, offset);
++    if (read === 0) return out;
++    offset += read;
++
++    if (offset + 10 > out.length) return out;
++
++    const type = readUint16(out, offset);
++    const rdLength = readUint16(out, offset + 8);
++    if (offset + 10 + rdLength > out.length) return out;
++
++    if (type !== OPT_TYPE) {
++      const rawTtl = readUint32(out, offset + 4);
++      const base = effectiveTtl(rawTtl);
++      const aged = Math.max(0, Math.min(maxRemaining, base - elapsed));
++      writeUint32(out, offset + 4, aged);
++    }
++
++    offset += 10 + rdLength;
++  }
++
++  return out;
++}
+diff --git a/src/utils/geoip.ts b/src/utils/geoip.ts
+index 0cd13457..b9fb0b02 100644
+--- a/src/utils/geoip.ts
++++ b/src/utils/geoip.ts
+@@ -16,7 +16,23 @@ export interface GeoIP {
+ const memoryCache = new Map<string, { data: GeoIP; expiresAt: number }>();
+ const MEMORY_CACHE_TTL = 14 * 24 * 60 * 60 * 1000; // 14 days
+ 
+-export async function fetchGeoIP(ip: string): Promise<GeoIP | null> {
++const inFlightGeoIp = new Map<string, Promise<GeoIP | null>>();
++
++/** Coalesce concurrent enrichment without suppressing logs or caching failures. */
++export function fetchGeoIP(ip: string): Promise<GeoIP | null> {
++  if (!isPublicInternetIP(ip)) return Promise.resolve(null);
++  const pending = inFlightGeoIp.get(ip);
++  if (pending) return pending;
++  const task = fetchGeoIPUnshared(ip);
++  // Bound bookkeeping during bursts; existing same-IP requests still coalesce.
++  if (inFlightGeoIp.size < 4096) {
++    inFlightGeoIp.set(ip, task);
++    void task.finally(() => { if (inFlightGeoIp.get(ip) === task) inFlightGeoIp.delete(ip); }).catch(() => {});
++  }
++  return task;
++}
++
++async function fetchGeoIPUnshared(ip: string): Promise<GeoIP | null> {
+   if (!isPublicInternetIP(ip)) {
+     return null;
+   }
