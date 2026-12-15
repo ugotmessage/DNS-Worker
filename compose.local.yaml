@@ -24,6 +24,12 @@ services:
       PUBLIC_DOH_ORIGIN: "${PUBLIC_DOH_ORIGIN:-}"
       ADMIN_WEB_ORIGIN: "${ADMIN_WEB_ORIGIN:-}"
       HYBRID_ALLOW_LEGACY_TOKENS: "${HYBRID_ALLOW_LEGACY_TOKENS:-false}"
+    healthcheck:
+      test: ["CMD-SHELL", "if [ -n \"$ADMIN_WEB_ORIGIN\" ]; then curl -fsS -H \"Host: ${ADMIN_WEB_ORIGIN#https://}\" -H \"X-Forwarded-Proto: https\" http://127.0.0.1:10080/ >/dev/null; else curl -fsS http://127.0.0.1:10080/ >/dev/null; fi"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
     volumes:
       - dns_worker_data:/var/lib/dns-worker
       - dns_worker_config:/etc/dns-worker

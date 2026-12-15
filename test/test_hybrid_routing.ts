@@ -12,6 +12,8 @@ for (const path of ["/", "/api/auth/config", "/api/admin/runtime", "/setup.sh", 
 assert.equal(classifyHybridRequest(req(cfg.admin+"/api/auth/config"),cfg),"admin");
 assert.equal(classifyHybridRequest(req(cfg.admin+"/"+key+"?dns="+query),cfg),"reject");
 assert.equal(classifyHybridRequest(req(cfg.admin+"/setup.sh"),cfg),"reject");
+assert.equal(classifyHybridRequest(req(cfg.admin+"/"+key,{method:"POST",body:"wrong type"}),cfg),"reject");
+assert.equal(classifyHybridRequest(req(cfg.admin+"/"+key,{method:"OPTIONS"}),cfg),"reject");
 assert.equal(classifyHybridRequest(req("https://other.example.com/"),cfg),"reject");
 assert.equal(classifyHybridRequest(req("http://dns.example.com/"+key+"?dns="+query),cfg),"reject");
 assert.equal(classifyHybridRequest(req(cfg.doh+"/abcde?dns="+query),{...cfg,allowLegacy:true}),"public-doh");

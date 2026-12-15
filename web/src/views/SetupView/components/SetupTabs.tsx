@@ -314,8 +314,8 @@ export const SetupTabs: React.FC<SetupTabsProps> = ({
 
             {isCloudflare || hybridMode ? (
               <Callout intent={Intent.WARNING} icon="warning-sign" className="text-xs">
-                <div className="font-semibold mb-1">{t("setup.dotUnavailableCfTitle")}</div>
-                <div>{t("setup.dotUnavailableCfDesc")}</div>
+                <div className="font-semibold mb-1">{t(hybridMode ? "setup.hybridDotTitle" : "setup.dotUnavailableCfTitle", { defaultValue: "DoT / DoQ unavailable" })}</div>
+                <div>{t(hybridMode ? "setup.hybridDotDesc" : "setup.dotUnavailableCfDesc", { defaultValue: "Use the public DoH URL; native port 853 is disabled in hybrid mode." })}</div>
               </Callout>
             ) : (
               (() => {

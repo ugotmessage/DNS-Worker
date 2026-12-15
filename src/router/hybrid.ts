@@ -29,8 +29,10 @@ export function classifyHybridRequest(request: Request, origins: HybridOrigins):
   const key = url.pathname.slice(1);
   const strongKey = STRONG_ACCESS_KEY_REGEX.test(key);
   const legacyKey = /^[a-zA-Z0-9]{5,12}$/.test(key);
+  let onlyDnsParam = true;
+  url.searchParams.forEach((_value, name) => { if (name !== "dns") onlyDnsParam = false; });
   const getDns = request.method === "GET" && url.searchParams.getAll("dns").length === 1 &&
-    [...url.searchParams.keys()].every(k => k === "dns") &&
+    onlyDnsParam &&
     /^[a-zA-Z0-9_-]{16,87380}$/.test(url.searchParams.get("dns") || "");
   const postDns = request.method === "POST" && !url.search &&
     request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/dns-message";
@@ -39,7 +41,7 @@ export function classifyHybridRequest(request: Request, origins: HybridOrigins):
   }
   if (url.origin === origins.admin) {
     // No DoH nor unauthenticated shell setup on the administration origin.
-    if (url.pathname === "/setup.sh" || ((strongKey || legacyKey) && (getDns || postDns || url.searchParams.has("dns") || request.headers.get("accept")?.includes("dns-message")))) return "reject";
+    if (url.pathname === "/setup.sh" || ((strongKey || legacyKey) && (request.method === "POST" || request.method === "OPTIONS" || url.searchParams.has("dns") || request.headers.get("accept")?.includes("dns-message")))) return "reject";
     return "admin";
   }
   return "reject";

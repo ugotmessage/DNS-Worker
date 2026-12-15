@@ -42,6 +42,7 @@ server {
     listen 443 ssl;
     server_name nxm7.example.com;
     ssl_reject_handshake on;
+    return 404;
 }
 # Only local cloudflared may access this listener. Public port forwarding MUST NOT include 10081.
 map $http_upgrade $hybrid_connection_upgrade {
