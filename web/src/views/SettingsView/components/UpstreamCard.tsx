@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useState } from "react";
 import { Card, Elevation, H5, FormGroup, InputGroup, Button, PopoverNext, Menu, MenuItem } from "@blueprintjs/core";
 import { Server } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {  ProfileSettings  } from "../types";
 import { usePresetUpstreams } from "../hooks";
+import { nextDnsUpstream } from "../../../utils/nextdns";
 
 export interface UpstreamCardProps {
   settings: ProfileSettings;
@@ -13,6 +14,8 @@ export interface UpstreamCardProps {
 export const UpstreamCard: React.FC<UpstreamCardProps> = ({ settings, setSettings }) => {
   const { t } = useTranslation();
   const PRESET_UPSTREAMS = usePresetUpstreams();
+  const [nextDnsId, setNextDnsId] = useState("");
+  const nextDnsUrl = nextDnsUpstream(nextDnsId);
 
   const upstreamMenu = (
     <Menu className="min-w-96">
@@ -53,6 +56,26 @@ export const UpstreamCard: React.FC<UpstreamCardProps> = ({ settings, setSetting
         />
       </FormGroup>
       <p className="text-xs opacity-60">{t("settings.upstreamDesc")}</p>
+      <FormGroup className="mt-4" label={t("settings.nextDnsId", "NextDNS configuration ID")}
+        helperText={t("settings.nextDnsHelp", "Enter your NextDNS configuration ID to populate the upstream URL, then save this profile. Local rules and DNS cache still apply.")}>
+        <div className="flex flex-wrap items-center gap-2">
+          <InputGroup
+            value={nextDnsId}
+            autoComplete="off"
+            placeholder="abcdef"
+            onChange={(e) => setNextDnsId(e.target.value)}
+          />
+          <Button
+            text={t("settings.nextDnsUse", "Use NextDNS")}
+            disabled={!nextDnsUrl}
+            onClick={() => {
+              if (!nextDnsUrl) return;
+              setSettings({ ...settings, upstream: [nextDnsUrl] });
+              setNextDnsId("");
+            }}
+          />
+        </div>
+      </FormGroup>
     </Card>
   );
 };
