@@ -63,6 +63,7 @@ services:
     depends_on:
       egress-guard:
         condition: service_healthy
+        restart: true
     environment:
       NODE_ENV: "production"
       HOME: "/tmp"

@@ -15,7 +15,7 @@ export function getOrInitPersistentJwtSecret(dataDir: string = getDefaultDataDir
   for (let attempt = 0; attempt < 2; attempt++) {
     let readFd: number | undefined;
     try {
-      readFd = fs.openSync(secretFile, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+      readFd = fs.openSync(secretFile, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0), 0o600);
       const stat = fs.fstatSync(readFd);
       if (!stat.isFile() || stat.nlink !== 1) throw new Error('Persistent JWT secret must be a unique regular file');
       if (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) throw new Error('Persistent JWT secret must have mode 0600');

@@ -9,7 +9,7 @@ try {
  const first=getOrInitPersistentJwtSecret(dir);assert.match(first,/^[a-f0-9]{64}$/);assert.equal(getOrInitPersistentJwtSecret(dir),first);
  const fd=fs.openSync(file,fs.constants.O_RDWR | fs.constants.O_NOFOLLOW);
  assert.equal(fs.fstatSync(fd).mode&0o777,0o600);
- fs.ftruncateSync(fd,0);fs.writeSync(fd,'weak-secret',0,'utf8');assert.throws(()=>getOrInitPersistentJwtSecret(dir));assert.equal(fs.readFileSync(file,'utf8'),'weak-secret');
+ fs.ftruncateSync(fd,0);fs.writeSync(fd,'weak-secret',0,'utf8');assert.throws(()=>getOrInitPersistentJwtSecret(dir));const weakBytes=Buffer.alloc(11);fs.readSync(fd,weakBytes,0,11,0);assert.equal(weakBytes.toString(),'weak-secret');
  fs.ftruncateSync(fd,0);fs.writeSync(fd,first,0,'utf8');fs.fchmodSync(fd,0o644);assert.throws(()=>getOrInitPersistentJwtSecret(dir));fs.fchmodSync(fd,0o600);fs.closeSync(fd);
  fs.renameSync(file,file+'.original');fs.symlinkSync(file+'.original',file);assert.throws(()=>getOrInitPersistentJwtSecret(dir));assert.equal(fs.readFileSync(file+'.original','utf8'),first);fs.unlinkSync(file);
  process.env.JWT_SECRET='your_secure_random_string_here';assert.throws(()=>getOrInitPersistentJwtSecret(dir));
