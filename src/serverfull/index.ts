@@ -1,3 +1,4 @@
+import { assertSecureServerConfiguration } from './security';
 /**
  * @file index.ts
  * @description Master entry point for DNS Worker Serverfull mode.
@@ -33,6 +34,7 @@ async function bootstrap(): Promise<void> {
 
   // 3. Load environment variables & configurations, then enforce TLS PQC policy
   const { config, env } = getServerfullConfig(cliArgs);
+  assertSecureServerConfiguration(env);
   await applyDefaultNodePqcTlsPolicy(config.forcePqc);
   const clusterInfo = getClusterInfo(config.workers);
   const parsedStartedAt = Number(process.env.SERVERFULL_STARTED_AT);

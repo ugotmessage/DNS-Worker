@@ -23,6 +23,7 @@ import { handleAccountRequest } from "../src/api/account";
 import { handleProfileListsRequest } from "../src/api/profiles/lists";
 import { initNodeGlobals } from "../src/serverfull/cache";
 import type { Env, User, ExecutionContext } from "../src/types";
+import { safeFetchRuntime, type SafeFetchFn } from "../src/utils/safeFetch";
 
 async function runDistributeFilterTests() {
   console.log("================================================================");
@@ -104,7 +105,12 @@ async function runDistributeFilterTests() {
 
   // Intercept fetch so global list compile succeeds
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input: RequestInfo | URL) => {
+  const originalSafeFetch = safeFetchRuntime.fetch;
+  const bindFetch = (fn: SafeFetchFn) => {
+    globalThis.fetch = fn as typeof fetch;
+    safeFetchRuntime.fetch = fn;
+  };
+  bindFetch(async (input) => {
     const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     if (urlStr.includes("adblock_shared.txt") || urlStr.includes("user_custom.txt") || urlStr.includes("all_users_skip.txt") || urlStr.includes("sys_then_user.txt")) {
       return new Response("||ad-tracker.com^\n||telemetry.org^\n", {
@@ -113,7 +119,7 @@ async function runDistributeFilterTests() {
       });
     }
     return new Response("", { status: 404 });
-  };
+  });
 
   // 3. Test RBAC: Regular user cannot call /api/admin/distribute-filter
   console.log("3. Testing RBAC permission guard (regular user access)...");
@@ -427,6 +433,7 @@ async function runDistributeFilterTests() {
 
   // Cleanup
   globalThis.fetch = originalFetch;
+  safeFetchRuntime.fetch = originalSafeFetch;
   console.log("================================================================");
   console.log("     ALL USER & SYSTEM FILTER LIST TESTS PASSED!                ");
   console.log("================================================================\n");

@@ -19,50 +19,69 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   publish_docker_canary:
     name: Build and Publish Canary to Docker Hub
+    if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     environment: release
+    permissions:
+      contents: read
     steps:
+      - name: Refuse unreviewed sync or unexpected refs
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "${REF}" != "refs/heads/dev" ]; then
+            echo "::error::Canary Docker publish is allowed only from refs/heads/dev."
+            exit 1
+          fi
+
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 'lts/*'
+          node-version: "lts/*"
 
       - name: Determine and sync canary package version
         id: meta
         run: |
-          BASE_VER=$(node -p "require('./package.json').version.split('-')[0]")
-          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          set -euo pipefail
+          BASE_VER="$(node -p "require('./package.json').version.split('-')[0]")"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
           CANARY_VER="${BASE_VER}-canary.${SHORT_SHA}"
 
-          echo "Syncing package.json version to canary: $CANARY_VER"
-          npm version "$CANARY_VER" --no-git-tag-version --allow-same-version
+          if [[ ! "${CANARY_VER}" =~ ^[0-9]+\.[0-9]+\.[0-9]+-canary\.[0-9a-f]+$ ]]; then
+            echo "::error::Invalid canary version"
+            exit 1
+          fi
 
-          echo "canary_ver=$CANARY_VER" >> $GITHUB_OUTPUT
+          echo "Syncing package.json version to canary"
+          npm version "${CANARY_VER}" --no-git-tag-version --allow-same-version
+          echo "canary_ver=${CANARY_VER}" >> "${GITHUB_OUTPUT}"
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Log in to Docker Hub
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME || 'hugokoo' }}
           password: ${{ secrets.DOCKERHUB_TOKEN || secrets.DOCKER_TOKEN }}
 
       - name: Build and push Multi-Arch Canary Docker image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile

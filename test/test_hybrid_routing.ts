@@ -16,7 +16,7 @@ assert.equal(classifyHybridRequest(req(cfg.admin+"/"+key,{method:"POST",body:"wr
 assert.equal(classifyHybridRequest(req(cfg.admin+"/"+key,{method:"OPTIONS"}),cfg),"reject");
 assert.equal(classifyHybridRequest(req("https://other.example.com/"),cfg),"reject");
 assert.equal(classifyHybridRequest(req("http://dns.example.com/"+key+"?dns="+query),cfg),"reject");
-assert.equal(classifyHybridRequest(req(cfg.doh+"/abcde?dns="+query),{...cfg,allowLegacy:true}),"public-doh");
+assert.equal(classifyHybridRequest(req(cfg.doh+"/abcde?dns="+query),{...cfg,allowLegacy:true}),"reject");
 assert.equal(hybridOrigins({}),null);
 assert.throws(()=>hybridOrigins({PUBLIC_DOH_ORIGIN:env.PUBLIC_DOH_ORIGIN}));
 assert.throws(()=>hybridOrigins({...env,ADMIN_WEB_ORIGIN:env.PUBLIC_DOH_ORIGIN}));
@@ -27,3 +27,5 @@ assert.equal(isBoundAccessPoint({access_point_id:"ap",unbound_access_point:true}
 assert.equal(isBoundAccessPoint({access_point_id:"ap",isEmergencyFallback:true}),false);
 assert.equal(isBoundAccessPoint({access_point_id:"ap"}),true);
 console.log("Hybrid routing tests passed");
+
+assert.throws(()=>hybridOrigins({...env,HYBRID_ALLOW_LEGACY_TOKENS:"true"}));

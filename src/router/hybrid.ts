@@ -1,4 +1,4 @@
-/** Opt-in separation of the public DoH and private management origins. */
+/** Mandatory separation of the public DoH and private management origins. */
 export interface HybridOrigins {
   doh: string;
   admin: string;
@@ -17,7 +17,8 @@ export function hybridOrigins(env: { [key: string]: unknown }): HybridOrigins | 
   if (!rawDoh && !rawAdmin) return null;
   const doh = httpsOrigin(rawDoh), admin = httpsOrigin(rawAdmin);
   if (!doh || !admin || doh === admin) throw new Error("Both distinct HTTPS origins are required for hybrid mode");
-  return { doh, admin, allowLegacy: env.HYBRID_ALLOW_LEGACY_TOKENS === "true" };
+  if (env.HYBRID_ALLOW_LEGACY_TOKENS === "true") throw new Error("Legacy public DoH tokens are disabled; migrate device profiles to strong tokens");
+  return { doh, admin, allowLegacy: false };
 }
 export const STRONG_ACCESS_KEY_REGEX = /^[a-zA-Z0-9]{26,32}$/;
 export function isBoundAccessPoint(profile: { access_point_id?: string; unbound_access_point?: boolean; isEmergencyFallback?: boolean } | null): boolean {
@@ -37,7 +38,7 @@ export function classifyHybridRequest(request: Request, origins: HybridOrigins):
   const postDns = request.method === "POST" && !url.search &&
     request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/dns-message";
   if (url.origin === origins.doh) {
-    return (strongKey || (origins.allowLegacy && legacyKey)) && (getDns || postDns) ? "public-doh" : "reject";
+    return strongKey && (getDns || postDns) ? "public-doh" : "reject";
   }
   if (url.origin === origins.admin) {
     // No DoH nor unauthenticated shell setup on the administration origin.

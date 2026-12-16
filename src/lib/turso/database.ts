@@ -21,6 +21,7 @@ import {
 import { normalizeTursoUrl, isTursoQuotaError } from './config';
 import { isForcePqcEnabled } from '../../utils/tlsConfig';
 import { splitSqlStatements } from './sql';
+import { safeFetchRuntime } from '../../utils/safeFetch';
 import { TursoD1PreparedStatement } from './statement';
 
 /**
@@ -102,14 +103,15 @@ export class TursoD1Database implements D1Database {
       }, timeoutMs);
 
       try {
-        const res = await fetch(this.endpoint, {
+        const res = await safeFetchRuntime.fetch(this.endpoint, {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${this.authToken}`,
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({ requests }),
-          signal: controller.signal
+          signal: controller.signal,
+          maxBytes: 16 * 1024 * 1024
         });
 
         if (!res.ok) {
@@ -152,10 +154,12 @@ export class TursoD1Database implements D1Database {
    */
   async executeStatement(sql: string, params: any[]): Promise<HranaExecuteResult> {
     const isReadOnly = this.isReadOnlyQuery(sql);
-    const cacheKey = isReadOnly ? `${sql}::${JSON.stringify(params)}` : '';
+    // Authorization and encryption policy reads must reach the DB on every request.
+    const cacheable = isReadOnly && !/\b(access_points|sessions|preauth_sessions|users|user_log_keys)\b/i.test(sql);
+    const cacheKey = cacheable ? `${sql}::${JSON.stringify(params)}` : '';
 
     if (isReadOnly) {
-      const cached = this.selectCache.get(cacheKey);
+      const cached = cacheable ? this.selectCache.get(cacheKey) : undefined;
       if (cached && cached.expiresAt > Date.now()) {
         return cached.result;
       }
@@ -231,7 +235,7 @@ export class TursoD1Database implements D1Database {
       last_insert_rowid: null
     };
 
-    if (isReadOnly) {
+    if (cacheable) {
       if (this.selectCache.size >= this.maxSelectCacheEntries) {
         const oldestKey = this.selectCache.keys().next().value;
         if (oldestKey !== undefined) this.selectCache.delete(oldestKey);

@@ -1,6 +1,22 @@
-# Optional overlay. Prepare persistent volume ownership before enabling.
-# Never attach docker.sock, host home directories, or privileged mode.
+# Compatibility overlay. compose.local.yaml is already the default hardened stack
+# (UID 10001, read-only root, cap_drop ALL, no-new-privileges, egress-guard netns).
+# Re-stating the same constraints keeps a merge from weakening them.
+# Never attach docker.sock, host home directories, host network, or privileged mode.
+# Existing volume ownership must be migrated offline; this overlay does not chown.
+
 services:
+  egress-guard:
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=16m
+    pids_limit: 64
+    mem_limit: 128m
+
   dns-worker:
     user: "10001:10001"
     read_only: true
@@ -11,3 +27,8 @@ services:
       - /tmp:rw,nosuid,nodev,noexec,size=64m
     pids_limit: 256
     mem_limit: 768m
+    network_mode: "service:egress-guard"
+    volumes:
+      - dns_worker_data:/var/lib/dns-worker
+      - dns_worker_config:/etc/dns-worker:ro
+      - dns_worker_guard:/run/dns-worker-guard:ro

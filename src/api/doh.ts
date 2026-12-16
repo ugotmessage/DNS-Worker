@@ -244,7 +244,7 @@ export async function handleDoHRequest(
   try {
     // Public hybrid requests deliberately bypass the credential cache: revoked keys and DB failures must fail closed.
     const profile = requireBoundAccessPoint
-      ? (env.DB ? await new ProfileModel(env.DB).findByKey(profileKey) : null)
+      ? (env.DB ? await new ProfileModel(env.DB).findBoundAccessPointByToken(profileKey) : null)
       : await resolveProfileByKey(profileKey, env, ctx);
     if (!profile || (requireBoundAccessPoint && !isBoundAccessPoint(profile))) {
       return new Response('Invalid Profile Key', { status: 404 });

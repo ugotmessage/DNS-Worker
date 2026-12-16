@@ -115,6 +115,12 @@ export interface Env {
   SERVERFULL_SNAPSHOT_BRIDGE?: ServerfullSnapshotBridge;
   SERVERFULL_LIFECYCLE_BRIDGE?: ServerfullLifecycleBridge;
   JWT_SECRET?: string;
+  PUBLIC_DOH_ORIGIN?: string;
+  ADMIN_WEB_ORIGIN?: string;
+  CF_ACCESS_TEAM_DOMAIN?: string;
+  CF_ACCESS_AUD?: string;
+  CF_ACCESS_BOOTSTRAP_EMAIL?: string;
+  DNS_WORKER_CONTAINER?: string;
   MAX_ACCESS_POINTS_PER_PROFILE?: string | number;
   MAX_PROFILES_PER_USER?: string | number;
   MAX_USERS?: string | number;

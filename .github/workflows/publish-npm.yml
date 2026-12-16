@@ -6,35 +6,60 @@ permissions:
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to publish (leave blank to auto-detect from latest Git tag)'
+        description: "Version to publish (leave blank to auto-detect from latest Git tag)"
         required: false
         type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   publish:
     name: Build and Publish to npm
+    if: >
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' &&
+        (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+         startsWith(github.ref, 'refs/tags/v')))
     runs-on: ubuntu-latest
     environment: release
+    permissions:
+      contents: read
     steps:
+      - name: Refuse unreviewed sync or unexpected refs
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          case "${REF}" in
+            refs/heads/sync/*|refs/heads/upstream-sync*|refs/heads/upstream/*)
+              echo "::error::Release workflows cannot run on upstream sync review branches."
+              exit 1
+              ;;
+          esac
+
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 'lts/*'
-          registry-url: 'https://registry.npmjs.org'
+          node-version: "lts/*"
+          registry-url: "https://registry.npmjs.org"
 
       - name: Install dependencies
         run: |
-          npm install
-          npm run ui:install
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm --prefix web ci --ignore-scripts --legacy-peer-deps
 
       - name: Determine and sync package version
         env:
@@ -42,40 +67,32 @@ jobs:
           GITHUB_REF_FULL: ${{ github.ref }}
           GITHUB_REF_NAME_VAL: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
           VERSION=""
 
-          # 1. If manually provided via workflow_dispatch input
-          if [ -n "$INPUT_VERSION" ]; then
-            INPUT_VER="$INPUT_VERSION"
-            VERSION="${INPUT_VER#v}"
-            echo "Using version from workflow input: $VERSION"
-
-          # 2. If triggered by a Git tag push (e.g. refs/tags/v1.0.24)
-          elif [[ "$GITHUB_REF_FULL" == refs/tags/v* ]]; then
-            TAG_NAME="$GITHUB_REF_NAME_VAL"
-            VERSION="${TAG_NAME#v}"
-            echo "Using version from tag push: $VERSION"
-
-          # 3. If triggered on a branch (e.g. main) via workflow_dispatch without input,
-          #    auto-detect the latest Git tag
+          if [ -n "${INPUT_VERSION}" ]; then
+            VERSION="${INPUT_VERSION#v}"
+            echo "Using version from workflow input"
+          elif [[ "${GITHUB_REF_FULL}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME_VAL#v}"
+            echo "Using version from tag push"
           else
-            LATEST_TAG=$(git tag -l "v*" --sort=-v:refname | head -n 1)
-            if [ -n "$LATEST_TAG" ]; then
+            LATEST_TAG="$(git tag -l "v*" --sort=-v:refname | head -n 1)"
+            if [ -n "${LATEST_TAG}" ]; then
               VERSION="${LATEST_TAG#v}"
-              echo "Auto-detected latest tag from Git: $VERSION (from $LATEST_TAG)"
+              echo "Auto-detected latest tag from Git"
             fi
           fi
 
-          # Apply version if detected
-          if [ -n "$VERSION" ]; then
-            if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-              echo "::error::Invalid semver version: $VERSION"
+          if [ -n "${VERSION}" ]; then
+            if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Invalid semver version"
               exit 1
             fi
-            echo "Syncing package.json version to: $VERSION"
-            npm version "$VERSION" --no-git-tag-version --allow-same-version
+            echo "Syncing package.json version for publish"
+            npm version "${VERSION}" --no-git-tag-version --allow-same-version
           else
-            echo "Could not determine version from tag; keeping package.json version: $(node -p "require('./package.json').version")"
+            echo "Could not determine version from tag; keeping package.json version"
           fi
 
       - name: Build Web Dashboard and Serverfull bundle

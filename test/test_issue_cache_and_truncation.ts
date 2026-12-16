@@ -7,6 +7,7 @@ import { syncSingleList } from "../src/utils/sync/singleListSync";
 import { cacheUtils } from "../src/utils/cache";
 import { BloomFilter } from "../src/utils/bloom";
 import type { Context, Env } from "../src/types";
+import { safeFetchRuntime, type SafeFetchFn } from "../src/utils/safeFetch";
 
 // Mock Cache API
 class MockCache {
@@ -33,6 +34,11 @@ async function runIssueVerificationTests() {
 
   const originalCaches = (globalThis as any).caches;
   const originalFetch = globalThis.fetch;
+  const originalSafeFetch = safeFetchRuntime.fetch;
+  const bindFetch = (fn: SafeFetchFn) => {
+    globalThis.fetch = fn as typeof fetch;
+    safeFetchRuntime.fetch = fn;
+  };
   const mockCache = new MockCache();
   (globalThis as any).caches = { default: mockCache };
 
@@ -51,22 +57,22 @@ async function runIssueVerificationTests() {
     const samplePayloadBytes = new TextEncoder().encode(samplePayload);
 
     const mockListUrl = "http://93.184.216.34/mock-list.txt";
-    globalThis.fetch = (async (url: string | URL | Request) => {
+    bindFetch((async (_url: string | URL | Request) => {
       return new Response(samplePayloadBytes, {
         status: 200,
         headers: { "Content-Type": "text/plain" }
       });
-    }) as any;
+    }) as SafeFetchFn);
 
     // Test 1.1: Content smaller than maxBytes -> not truncated
     let capturedHeaders: any = null;
-    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    bindFetch((async (_url: string | URL | Request, init?: RequestInit) => {
       capturedHeaders = init?.headers;
       return new Response(samplePayloadBytes, {
         status: 200,
         headers: { "Content-Type": "text/plain" }
       });
-    }) as any;
+    }) as SafeFetchFn);
 
     const resNormal = await fetchListContent(mockListUrl, 10000, 5000, () => {});
     assert.strictEqual(resNormal.count, 100);
@@ -79,7 +85,7 @@ async function runIssueVerificationTests() {
 
     // Test 1.1b: Transient 525 retry mechanism
     let attemptCount = 0;
-    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    bindFetch((async (_url: string | URL | Request, _init?: RequestInit) => {
       attemptCount++;
       if (attemptCount === 1) {
         // First attempt returns Cloudflare 525
@@ -90,7 +96,7 @@ async function runIssueVerificationTests() {
         status: 200,
         headers: { "Content-Type": "text/plain" }
       });
-    }) as any;
+    }) as SafeFetchFn);
 
     const resRetry = await fetchListContent(mockListUrl, 10000, 5000, () => {});
     assert.strictEqual(attemptCount, 2, "Should have retried after initial 525 failure");
@@ -99,12 +105,12 @@ async function runIssueVerificationTests() {
     console.log("   ✓ Transient HTTP 525 successfully recovered via backoff retry.");
 
     // Reset fetch mock for 1.2
-    globalThis.fetch = (async (url: string | URL | Request) => {
+    bindFetch((async (_url: string | URL | Request) => {
       return new Response(samplePayloadBytes, {
         status: 200,
         headers: { "Content-Type": "text/plain" }
       });
-    }) as any;
+    }) as SafeFetchFn);
 
     // Test 1.2: Content larger than maxBytes (e.g. limit to 500 bytes) -> truncated=true
     let parsedCountTruncated = 0;
@@ -128,6 +134,7 @@ async function runIssueVerificationTests() {
       }
     };
     const mockListBloomModel: any = {
+      getListBloom: async () => null,
       upsertListBloom: async () => true
     };
     const mockEnv: Env = {
@@ -165,14 +172,14 @@ async function runIssueVerificationTests() {
 
     // Test 1.5: HTTP 304 Not Modified conditional request handling
     let receivedConditionalHeaders: any = null;
-    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    bindFetch((async (_url: string | URL | Request, init?: RequestInit) => {
       receivedConditionalHeaders = init?.headers;
       // Per RFC 7230 / WHATWG Fetch spec: status 304 must have null body
       return new Response(null, {
         status: 304,
         headers: { "ETag": '"etag-v123"', "Last-Modified": "Wed, 21 Oct 2026 07:28:00 GMT" }
       });
-    }) as any;
+    }) as SafeFetchFn);
 
     const res304 = await fetchListContent(mockListUrl, 10000, 5000, () => {
       assert.fail("Callback should not be invoked on 304 Not Modified");
@@ -282,6 +289,7 @@ async function runIssueVerificationTests() {
   } finally {
     (globalThis as any).caches = originalCaches;
     globalThis.fetch = originalFetch;
+    safeFetchRuntime.fetch = originalSafeFetch;
   }
 
   console.log("\n======================================================");

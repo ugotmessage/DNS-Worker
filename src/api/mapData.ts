@@ -1,5 +1,6 @@
 import { Env, ExecutionContext } from '../types';
 import { getSystemVersion } from '../constants/version';
+import { safeFetchRuntime } from '../utils/safeFetch';
 
 const MAP_CACHE_URL = 'https://dns-worker.local/world-110m-v3.json';
 const UPSTREAM_MAP_URLS: readonly string[] = [
@@ -102,12 +103,28 @@ export async function handleMapDataRequest(
   let lastError: unknown = null;
   for (const upstreamUrl of UPSTREAM_MAP_URLS) {
     try {
-      const res = await fetch(upstreamUrl, {
-        headers: {
-          'User-Agent': `DNS-Worker/${getSystemVersion()} (Cloudflare Worker Map Proxy)`,
-        },
-        signal: AbortSignal.timeout(15000),
-      });
+      let currentUrl = upstreamUrl;
+      let res: Response | null = null;
+      for (let hop = 0; hop <= 5; hop++) {
+        res = await safeFetchRuntime.fetch(currentUrl, {
+          headers: {
+            'User-Agent': `DNS-Worker/${getSystemVersion()} (Cloudflare Worker Map Proxy)`,
+          },
+          signal: AbortSignal.timeout(15000),
+          maxBytes: 8 * 1024 * 1024,
+        });
+        if (res.status < 300 || res.status >= 400) break;
+        const location = res.headers.get('location');
+        await res.body?.cancel().catch(() => {});
+        if (!location) {
+          throw new Error(`Failed to fetch map data from ${currentUrl}: redirect ${res.status} without Location`);
+        }
+        currentUrl = new URL(location, currentUrl).toString();
+        res = null;
+      }
+      if (!res) {
+        throw new Error(`Failed to fetch map data from ${upstreamUrl}: too many redirects`);
+      }
       if (!res.ok) {
         throw new Error(`Failed to fetch map data from ${upstreamUrl}: ${res.status}`);
       }

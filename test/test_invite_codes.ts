@@ -15,6 +15,7 @@ import { UserModel } from "../src/models/user";
 import { NodeD1Database, runMigrations } from "../src/serverfull/db";
 import { INVITE_CODE_REGEX } from "../src/utils/validator";
 import type { Env, User, ExecutionContext } from "../src/types";
+import { getAccessFixture } from "./helpers/accessFixture";
 
 class MockCache {
   private store = new Map<string, Response>();
@@ -79,18 +80,41 @@ async function runInviteCodeTestSuite(): Promise<void> {
 
   const userModel = new UserModel(db, env);
   const inviteModel = new InviteCodeModel(db);
+  const settingsModel = new SystemSettingsModel(db);
+  const accessFixture = await getAccessFixture();
+  accessFixture.applyEnv(env);
+  const restoreJwksFetch = accessFixture.installJwksFetchStub();
 
+  try {
   // 1. Bootstrap first admin (exempt from invite code even if setting toggled)
   const settingsResPre = await handleAuthConfigRequest(
     new Request("http://localhost/api/auth/config"),
     env
   );
-  const configPre = (await settingsResPre.json()) as { has_users: boolean; invite_code_enabled: boolean };
+  const configPre = (await settingsResPre.json()) as { has_users: boolean; invite_code_enabled: boolean; registration_enabled: boolean };
   assert.strictEqual(configPre.has_users, false);
   assert.strictEqual(configPre.invite_code_enabled, false);
+  assert.strictEqual(configPre.registration_enabled, false, "Empty DB config must stay closed without bootstrap Access identity");
 
-  const adminRegRes = await handleAuthRegisterRequest(buildSignupRequest("admin_user", undefined, "198.51.100.1"), env);
+  const unsignedAdminRes = await handleAuthRegisterRequest(buildSignupRequest("admin_user", undefined, "198.51.100.1"), env);
+  assert.strictEqual(unsignedAdminRes.status, 403, "Unsigned first-admin bootstrap must be denied");
+  assert.strictEqual(await unsignedAdminRes.text(), "registration_disabled");
+
+  const adminRegRes = await handleAuthRegisterRequest(
+    await accessFixture.authenticateRequest(buildSignupRequest("admin_user", undefined, "198.51.100.1"), env),
+    env
+  );
   assert.strictEqual(adminRegRes.status, 200, "Initial admin bootstrap must succeed without invite code");
+
+  await settingsModel.set("registration_enabled", "true");
+  SystemSettingsModel.clearMemoryCache();
+
+  await settingsModel.set("registration_enabled", "false");
+  const closedSignupRes = await handleAuthRegisterRequest(buildSignupRequest("closed_user", undefined, "198.51.100.8"), env);
+  assert.strictEqual(closedSignupRes.status, 403, "Closed registration must deny signup after first admin");
+  assert.strictEqual(await closedSignupRes.text(), "registration_disabled");
+  await settingsModel.set("registration_enabled", "true");
+  SystemSettingsModel.clearMemoryCache();
 
   const usersAfterAdmin = await userModel.listAll();
   const adminUser: User = {
@@ -260,6 +284,9 @@ async function runInviteCodeTestSuite(): Promise<void> {
   assert.strictEqual(delRes.status, 204);
 
   console.log("[PASS] All invite code registration, management, and 5/min rate-limit tests passed!");
+  } finally {
+    restoreJwksFetch();
+  }
 }
 
 runInviteCodeTestSuite().catch((err) => {

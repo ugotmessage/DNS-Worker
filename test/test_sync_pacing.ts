@@ -4,6 +4,7 @@ import { syncSingleList } from '../src/utils/sync/singleListSync';
 import { MemoryCache, initNodeGlobals } from '../src/serverfull/cache';
 import { resolveDefaultProfile } from '../src/api/doh';
 import { setDefaultProfileMemoryCache } from '../src/pipeline/cache';
+import { safeFetchRuntime, type SafeFetchFn } from '../src/utils/safeFetch';
 
 async function runTests() {
   console.log('>>> [TEST] Running SingleListSync Pacing & Sync Window Tests...');
@@ -82,6 +83,7 @@ async function runTests() {
   // 3. Test listFetcher with synchronous consumer (zero promise allocation for normal lines)
   console.log('3. Testing listFetcher with synchronous consumer & mocked fetch...');
   const originalFetch = globalThis.fetch;
+  const originalSafeFetch = safeFetchRuntime.fetch;
   const mockUrl = 'http://93.184.216.34/mock-list.txt';
 
   const generateDomainStream = () => {
@@ -95,13 +97,15 @@ async function runTests() {
     });
   };
 
-  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const mockFetch: SafeFetchFn = async (input, init) => {
     const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     if (urlStr === mockUrl) {
       return generateDomainStream();
     }
-    return originalFetch(input, init);
+    return originalFetch(urlStr, init);
   };
+  globalThis.fetch = mockFetch as typeof fetch;
+  safeFetchRuntime.fetch = mockFetch;
 
   let parsedCount = 0;
   let yieldCount = 0;
@@ -141,6 +145,9 @@ async function runTests() {
     } as any;
 
     const mockListBloomModel = {
+      async getListBloom() {
+        return null;
+      },
       async upsertListBloom(id: number, buf: ArrayBuffer, now: number) {
         bloomUpserted = true;
         assert.ok(buf.byteLength > 100, 'Bloom buffer should contain serialized data');
@@ -168,6 +175,7 @@ async function runTests() {
     console.log('   ✓ singleListSync successfully applies pacing, generates bloom, and completes');
   } finally {
     globalThis.fetch = originalFetch;
+    safeFetchRuntime.fetch = originalSafeFetch;
   }
 
   console.log('\n======================================================');

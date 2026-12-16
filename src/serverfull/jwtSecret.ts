@@ -1,43 +1,39 @@
-/**
- * @file jwtSecret.ts
- * @description Persistent JWT Secret generation and lookup for Serverfull mode.
- */
-
+/** Stable secrets are fail-closed: never regenerate silently after permission/corruption errors. */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { getDefaultDataDir } from './paths';
-import { isUsableJwtSecret } from '../lib/jwt';
+import { isStrongJwtSecret } from '../lib/jwt';
 
-/**
- * Resolves or initializes a stable, persistent JWT secret.
- * Precedence:
- * 1. process.env.JWT_SECRET (if explicitly configured and not a placeholder)
- * 2. <DataDir>/.jwt_secret (if previously generated and persisted)
- * 3. Generates 256-bit cryptographically secure hex string and persists it to <DataDir>/.jwt_secret
- */
 export function getOrInitPersistentJwtSecret(dataDir: string = getDefaultDataDir()): string {
-  if (isUsableJwtSecret(process.env.JWT_SECRET)) {
-    return process.env.JWT_SECRET!.trim();
+  const configured = process.env.JWT_SECRET?.trim();
+  if (configured) {
+    if (!isStrongJwtSecret(configured)) throw new Error('JWT_SECRET must be a non-placeholder secret of at least 32 characters; migrate encryption keys before rotation');
+    return configured;
   }
-
   const secretFile = path.join(dataDir, '.jwt_secret');
-  try {
-    if (fs.existsSync(secretFile)) {
-      const existing = fs.readFileSync(secretFile, 'utf-8').trim();
-      if (existing.length >= 16) {
-        return existing;
-      }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const stat = fs.lstatSync(secretFile);
+      if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Persistent JWT secret must be a regular file');
+      if (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) throw new Error('Persistent JWT secret must have mode 0600');
+      const existing = fs.readFileSync(secretFile, 'utf8').trim();
+      if (!isStrongJwtSecret(existing)) throw new Error('Existing JWT secret is invalid or weak; explicit encryption-key migration is required');
+      return existing;
+    } catch (error: any) {
+      if (error?.code !== 'ENOENT') throw new Error('Cannot safely read persistent JWT secret; fix volume ownership/permissions without rotating keys', { cause: error });
     }
-  } catch {}
-
-  // Generate 256-bit secure random secret (64 hex characters)
-  const newSecret = Buffer.from(crypto.randomBytes(32)).toString('hex');
-  try {
-    if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
-    }
-    fs.writeFileSync(secretFile, newSecret, { encoding: 'utf-8', mode: 0o600 });
-  } catch {}
-  return newSecret;
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    let fd: number | undefined;
+    try {
+      fd = fs.openSync(secretFile, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW || 0), 0o600);
+      const secret = crypto.randomBytes(32).toString('hex');
+      fs.writeFileSync(fd, secret, 'utf8');
+      fs.fsyncSync(fd);
+      return secret;
+    } catch (error: any) {
+      if (error?.code !== 'EEXIST') throw new Error('Cannot persist JWT secret; refusing an ephemeral signing key', { cause: error });
+    } finally { if (fd !== undefined) fs.closeSync(fd); }
+  }
+  throw new Error('Persistent JWT secret initialization race; retry startup');
 }
