@@ -155,7 +155,7 @@ export class TursoD1Database implements D1Database {
   async executeStatement(sql: string, params: any[]): Promise<HranaExecuteResult> {
     const isReadOnly = this.isReadOnlyQuery(sql);
     // Authorization and encryption policy reads must reach the DB on every request.
-    const cacheable = isReadOnly && !/\b(access_points|sessions|preauth_sessions|users|user_log_keys)\b/i.test(sql);
+    const cacheable = isReadOnly && !/\b(access_points|sessions|preauth_sessions|users|user_log_keys|system_settings)\b/i.test(sql);
     const cacheKey = cacheable ? `${sql}::${JSON.stringify(params)}` : '';
 
     if (isReadOnly) {

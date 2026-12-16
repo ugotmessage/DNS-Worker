@@ -166,7 +166,7 @@ export async function handleAuthRegisterRequest(request: Request, env: Env): Pro
       },
       isDbEmpty ? 0 : maxUsers
     );
-    if (createStatus === "admin_exists") {
+    if (createStatus === "admin_exists" || createStatus === "registration_disabled") {
       if (inviteConsumed) await inviteCodeModel.refundOne(normalizedInviteCode);
       return new Response("registration_disabled", { status: 403 });
     }

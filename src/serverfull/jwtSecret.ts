@@ -13,16 +13,19 @@ export function getOrInitPersistentJwtSecret(dataDir: string = getDefaultDataDir
   }
   const secretFile = path.join(dataDir, '.jwt_secret');
   for (let attempt = 0; attempt < 2; attempt++) {
+    let readFd: number | undefined;
     try {
-      const stat = fs.lstatSync(secretFile);
-      if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Persistent JWT secret must be a regular file');
+      readFd = fs.openSync(secretFile, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+      const stat = fs.fstatSync(readFd);
+      if (!stat.isFile() || stat.nlink !== 1) throw new Error('Persistent JWT secret must be a unique regular file');
       if (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) throw new Error('Persistent JWT secret must have mode 0600');
-      const existing = fs.readFileSync(secretFile, 'utf8').trim();
+      if (stat.size > 16_384) throw new Error('Persistent JWT secret is oversized');
+      const existing = fs.readFileSync(readFd, 'utf8').trim();
       if (!isStrongJwtSecret(existing)) throw new Error('Existing JWT secret is invalid or weak; explicit encryption-key migration is required');
       return existing;
     } catch (error: any) {
       if (error?.code !== 'ENOENT') throw new Error('Cannot safely read persistent JWT secret; fix volume ownership/permissions without rotating keys', { cause: error });
-    }
+    } finally { if (readFd !== undefined) fs.closeSync(readFd); }
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     let fd: number | undefined;
     try {

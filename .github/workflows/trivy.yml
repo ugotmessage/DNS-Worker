@@ -41,6 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           unset DOCKER_HOST || true
+          scan_status=0
           trivy fs \
             --config .github/trivy.yaml \
             --scanners secret \
@@ -52,6 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           unset DOCKER_HOST || true
+          scan_status=0
           trivy fs \
             --config .github/trivy.yaml \
             --scanners vuln,secret,misconfig \
@@ -59,7 +61,7 @@ jobs:
             --exit-code 1 \
             --format sarif \
             --output trivy-fs.sarif \
-            .
+            . || scan_status=$?
           trivy fs \
             --config .github/trivy.yaml \
             --scanners vuln,secret,misconfig \
@@ -67,22 +69,25 @@ jobs:
             --exit-code 0 \
             --format table \
             .
+          exit "${scan_status}"
 
       - name: Scan repository config files
         run: |
           set -euo pipefail
           unset DOCKER_HOST || true
+          scan_status=0
           trivy config \
             --severity HIGH,CRITICAL \
             --exit-code 1 \
             --format sarif \
             --output trivy-config.sarif \
-            .
+            . || scan_status=$?
           trivy config \
             --severity HIGH,CRITICAL \
             --exit-code 0 \
             --format table \
             .
+          exit "${scan_status}"
 
       - name: Upload filesystem SARIF
         if: always() && hashFiles('trivy-fs.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -133,19 +138,21 @@ jobs:
         run: |
           set -euo pipefail
           unset DOCKER_HOST || true
+          scan_status=0
           trivy image \
             --input "${RUNNER_TEMP}/images/dns-worker-ci.tar" \
             --scanners vuln,secret,misconfig \
             --severity HIGH,CRITICAL \
             --exit-code 1 \
             --format sarif \
-            --output trivy-image.sarif
+            --output trivy-image.sarif || scan_status=$?
           trivy image \
             --input "${RUNNER_TEMP}/images/dns-worker-ci.tar" \
             --scanners vuln,secret,misconfig \
             --severity HIGH,CRITICAL \
             --exit-code 0 \
             --format table
+          exit "${scan_status}"
 
       - name: Upload image SARIF
         if: always() && hashFiles('trivy-image.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)

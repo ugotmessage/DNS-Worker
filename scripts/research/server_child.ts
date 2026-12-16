@@ -362,7 +362,7 @@ async function main(): Promise<void> {
       res.end('not found');
     } catch (err: any) {
       res.writeHead(500, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ error: String(err?.message || err) }));
+      res.end(JSON.stringify({ error: 'Research control request failed' }));
     }
   });
 

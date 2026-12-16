@@ -548,6 +548,9 @@ run_helper "--cap-add DAC_OVERRIDE" \
   "$INTEGRITY_IMAGE" \
   /check/sqlite-integrity-check.mjs
 
+reject_running_volume_users "$DATA_VOL"
+reject_running_volume_users "$CONFIG_VOL"
+
 echo "[migrate] applying recursive UID/GID ${APP_UID} modes on the data volume only"
 run_helper "--cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add CHOWN" \
   -v "${DATA_VOL}:/data" \

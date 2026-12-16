@@ -3,6 +3,9 @@
 # process with the Bun serverfull bundle. No secret values are printed.
 set -eu
 
+# SQLite, WAL/SHM and snapshots must remain private after creation and restart.
+umask 077
+
 BUN_BIN="${BUN_BIN:-/usr/local/bin/bun}"
 PREFLIGHT="${DNS_WORKER_PREFLIGHT:-/opt/dns-worker-security/app-preflight.mjs}"
 BUNDLE="${DNS_WORKER_BUNDLE:-/app/dist/serverfull.mjs}"

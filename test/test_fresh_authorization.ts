@@ -183,14 +183,15 @@ async function testTursoSelectCacheIsolation(): Promise<void> {
     const db = new TursoD1Database("https://mock-turso.example.com", "fresh-auth-token", false);
 
     pipelineHits = 0;
-    await db.prepare("SELECT value FROM system_settings WHERE key = ?").bind("registration_enabled").first();
-    await db.prepare("SELECT value FROM system_settings WHERE key = ?").bind("registration_enabled").first();
+    await db.prepare("SELECT name FROM lists WHERE id = ?").bind("registration_enabled").first();
+    await db.prepare("SELECT name FROM lists WHERE id = ?").bind("registration_enabled").first();
     assert.equal(pipelineHits, 1, "Normal safe tables may reuse the in-memory SELECT cache");
 
     for (const sql of [
       "SELECT id, token FROM access_points WHERE token = ?",
       "SELECT id, user_id FROM sessions WHERE id = ?",
       "SELECT id, role FROM users WHERE id = ?",
+      "SELECT value FROM system_settings WHERE key = ?",
     ]) {
       pipelineHits = 0;
       await db.prepare(sql).bind("probe").first();

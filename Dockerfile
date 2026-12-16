@@ -42,6 +42,7 @@ WORKDIR /app
 
 # Install ca-certificates for DoH upstream TLS verification. Healthchecks use Bun, not curl.
 RUN apt-get update && \
+    apt-get upgrade -y && \
     apt-get install -y --no-install-recommends ca-certificates && \
     rm -rf /var/lib/apt/lists/* && \
     printf '%s\n' 'dns-worker:x:10001:10001:DNS Worker:/tmp:/usr/sbin/nologin' >> /etc/passwd && \
@@ -82,10 +83,13 @@ COPY --from=builder /app/migrations ./migrations
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/.env.serverfull ./.env.serverfull
 
-COPY --chmod=0555 scripts/security/app-entrypoint.sh /opt/dns-worker-security/app-entrypoint.sh
-COPY --chmod=0555 scripts/security/app-preflight.mjs /opt/dns-worker-security/app-preflight.mjs
-COPY --chmod=0555 scripts/security/app-healthcheck.mjs /opt/dns-worker-security/app-healthcheck.mjs
-COPY --chmod=0444 scripts/security/container-checks.mjs /opt/dns-worker-security/container-checks.mjs
+COPY scripts/security/app-entrypoint.sh /opt/dns-worker-security/app-entrypoint.sh
+COPY scripts/security/app-preflight.mjs /opt/dns-worker-security/app-preflight.mjs
+COPY scripts/security/app-healthcheck.mjs /opt/dns-worker-security/app-healthcheck.mjs
+COPY scripts/security/container-checks.mjs /opt/dns-worker-security/container-checks.mjs
+
+RUN chmod 0555 /opt/dns-worker-security/app-entrypoint.sh /opt/dns-worker-security/app-preflight.mjs /opt/dns-worker-security/app-healthcheck.mjs && \
+    chmod 0444 /opt/dns-worker-security/container-checks.mjs
 
 # HTTP Web Dashboard & DoH only. Raw DNS, DoT, and in-container HTTPS stay disabled.
 EXPOSE 10080/tcp

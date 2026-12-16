@@ -9,7 +9,7 @@ services:
     user: "0:0"
     read_only: true
     cap_drop: [ALL]
-    cap_add: [NET_ADMIN]
+    cap_add: [NET_ADMIN, SETUID, SETGID, SETPCAP]
     security_opt:
       - no-new-privileges:true
     tmpfs:
