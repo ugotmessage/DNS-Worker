@@ -1,0 +1,153 @@
+name: Security regressions
+
+on:
+  pull_request:
+    branches:
+      - main
+      - dev
+  push:
+    branches:
+      - main
+      - dev
+      - feat/hybrid-doh-hardening
+      - research/dns-performance
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-regressions-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Node security unit checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies without lifecycle scripts
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+
+      - name: Generate migrations and typecheck
+        run: |
+          set -euo pipefail
+          npm run db:generate-migrations
+          npx tsc --noEmit
+
+      - name: Local security deployment contract
+        run: |
+          set -euo pipefail
+          bash .github/actions/release-security-gate/test/run-mocks.sh
+          node scripts/security/test-local.mjs
+          python3 -m py_compile scripts/security/run-isolated-lab.py scripts/security/lab-probes.py
+
+      - name: Security unit tests on Node
+        run: |
+          set -euo pipefail
+          tests=(
+            test/test_hybrid_routing.ts
+            test/test_cloudflare_access.ts
+            test/test_persistent_jwt_security.ts
+            test/test_performance_security.ts
+            test/test_ssrf_pool_guard.ts
+            test/test_safe_fetch.ts
+            test/test_fresh_authorization.ts
+            test/test_session_active.ts
+            test/test_sql_hardening.ts
+            test/test_client_privacy_hardening.ts
+            test/test_passwordless_signup.ts
+            test/test_max_users.ts
+            test/test_invite_codes.ts
+            test/test_turnstile.ts
+            test/test_volume_migration_contract.ts
+            test/test_serverfull_reset.ts
+            test/test_serverfull_format.ts
+            test/test_serverfull_lifecycle.ts
+            test/test_serverfull_config_sync.ts
+            test/test_serverfull_port.ts
+            test/test_serverfull.ts
+          )
+          for test_file in "${tests[@]}"; do
+            npx tsx "${test_file}"
+          done
+
+      - name: Optional Bun contract tests when Bun is already present
+        run: |
+          set -euo pipefail
+          if command -v bun >/dev/null 2>&1; then
+            bun test/test_ssrf_pool_guard.ts
+            bun test/test_safe_fetch.ts
+          else
+            echo "Bun is not installed on this runner; Docker lab uses the Bun runtime inside the app image."
+          fi
+
+  isolated-lab:
+    name: Isolated Docker lab driver
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      LAB_PROJECT: dwpsecci${{ github.run_id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies without lifecycle scripts
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm run db:generate-migrations
+
+      - name: Run isolated lab with default image builds
+        env:
+          LAB_DIR: ${{ runner.temp }}/dwpsec-lab-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python3 scripts/security/run-isolated-lab.py \
+            --directory "${LAB_DIR}" \
+            --project "${LAB_PROJECT}" \
+            --port 18080 \
+            --app-image dns-worker-security-lab:20261216 \
+            --guard-image dns-worker-security-guard-lab:20261216
+
+      - name: Upload sanitized lab results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: isolated-lab-sanitized-results
+          path: |
+            ${{ runner.temp }}/dwpsec-lab-${{ github.run_id }}/results/summary.json
+            ${{ runner.temp }}/dwpsec-lab-${{ github.run_id }}/results/driver.log
+            ${{ runner.temp }}/dwpsec-lab-${{ github.run_id }}/results/egress.json
+            ${{ runner.temp }}/dwpsec-lab-${{ github.run_id }}/results/probes-active.json
+            ${{ runner.temp }}/dwpsec-lab-${{ github.run_id }}/results/probes-revoked-ap.json
+            ${{ runner.temp }}/dwpsec-lab-${{ github.run_id }}/results/probes-revoked-session.json
+            ${{ runner.temp }}/dwpsec-lab-${{ github.run_id }}/results/db-error.json
+          if-no-files-found: ignore
+          retention-days: 7

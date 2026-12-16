@@ -1,0 +1,1 @@
+{"pass":true,"checks":[{"target":"/app/.lab-write-test","denied":true},{"target":"/etc/dns-worker/.lab-write-test","denied":true},{"target":"/run/dns-worker-guard/.lab-write-test","denied":true}]}

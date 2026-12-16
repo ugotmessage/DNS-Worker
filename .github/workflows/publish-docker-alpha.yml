@@ -29,6 +29,8 @@ jobs:
     environment: release
     permissions:
       contents: read
+      checks: read
+      actions: read
     steps:
       - name: Refuse unreviewed sync or unexpected refs
         env:
@@ -45,6 +47,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+
+      - name: Require successful security checks for this exact SHA
+        uses: ./.github/actions/release-security-gate
+        with:
+          github-token: ${{ github.token }}
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
