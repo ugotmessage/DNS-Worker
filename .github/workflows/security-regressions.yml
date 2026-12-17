@@ -43,6 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --ignore-scripts
+          npm --prefix web ci --ignore-scripts --legacy-peer-deps
 
       - name: Generate migrations and typecheck
         run: |

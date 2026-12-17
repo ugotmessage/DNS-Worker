@@ -422,6 +422,9 @@ class IsolatedLab:
             timeout=1800,
             log_name="docker build guard Dockerfile",
         )
+        # BuildKit may keep FROM layers only in its build cache, not the local
+        # image store. Fetch this exact digest before entering offline migration.
+        self.docker(["pull", HELPER_IMAGE], timeout=180, log_name="docker pull pinned Debian migration helper")
         self.docker(["image", "inspect", HELPER_IMAGE], timeout=30, log_name="docker image inspect pinned Debian helper")
         self.record("images", True, built=True)
 
