@@ -548,7 +548,7 @@ class IsolatedLab:
             digest, _, rel = line.partition("  ")
             if not digest or not rel:
                 continue
-            mapping[rel.lstrip("./")] = digest
+            mapping[rel.removeprefix("./")] = digest
         if not mapping:
             raise LabError("hash tree produced no files")
         return mapping
