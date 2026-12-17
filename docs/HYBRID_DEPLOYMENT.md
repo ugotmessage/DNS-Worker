@@ -207,6 +207,8 @@ sudo scripts/security/migrate-volume-ownership.sh \
 7. 只對 data 卷遞迴設定 UID／GID 10001、目錄 `0700`、檔案 `0600`，再以雜湊確認內容未變
 8. config 卷的內容、擁有者與 mode 保持原樣
 
+設定卷的內容與原權限不由資料遷移工具修改。正式升級前必須確認實際使用的 `.env`／KEK 設定可由 UID/GID 10001 唯讀存取，並核對簽章及 KEK 的來源；不可把無法讀取設定後的預設值當作成功移轉。隔離測試覆蓋 data 卷內的持久簽章密鑰，不能替代每種自訂設定佈局的驗收。
+
 Helper 容器在遷移期間以 root 執行，但能力有限、`--network none`、唯讀根、`no-new-privileges`。映像只使用本機已存在的釘死 digest；遷移過程不 pull。
 
 契約測試及 `.110` 上全新隔離 Docker 卷已實測：舊 root 擁有的資料先被拒絕，完整備份及 SQLite integrity_check 後遷移至 10001；DB、加密快照、設定及簽章密鑰的位元組保持一致。正式資料卷沒有讀取或遷移。

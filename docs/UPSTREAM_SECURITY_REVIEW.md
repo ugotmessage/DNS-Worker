@@ -252,7 +252,7 @@ Dependabot 之後若更新 Action SHA，仍須重新 `git ls-remote` 核對，�
 
 本機明確未執行：
 
-- [ ] 把 `release-security-gate` 推上 GitHub 後的真實 Actions 等待與失敗路徑
+- [x] 已發布 gate，且以 `6871867` 的真實 check-runs 重放 evaluator：因兩個映像 job 失敗而 fatal 拒絕；沒有執行正式 publish／傳入發布憑證。真正發布 job 的等待流程仍待驗收後使用。
 - [ ] 在映像 48 個未修復 HIGH 消失之前，任何成功的 Docker / npm 發佈
 - [ ] 任何正式環境、正式主機或遠端 `main` 變更
 - [ ] 重新 enable review-only upstream workflow
@@ -265,3 +265,7 @@ Dependabot 之後若更新 Action SHA，仍須重新 `git ls-remote` 核對，�
 - [ ] 工作樹中另有 `security-regressions.yml`（其他變更範圍）；目前遠端 default branch 找不到該 workflow。本 gate 已把 `Node security unit checks` / `Isolated Docker lab driver` / `Guard image security scan` 列為必要 check，且該 workflow 對 main／dev push 也執行；仍需等待分支實跑結果
 
 若 Trivy image 或 CodeQL 失敗，應把結果當審查輸入，而不是關閉掃描或對映像做全面 ignore。不可把「workflow 已寫入工作樹」說成「發佈已被 GitHub Environment 擋住」。
+
+## 2026-12-17 最終隔離複驗
+
+`687186707e85e5dcfd3ac60f10ee9f99b74a4098`：Node security unit checks、完整標準 Dockerfile 隔離 driver、CodeQL、Trivy filesystem／secret／config 成功。應用與 guard 的映像各 48 HIGH／0 CRITICAL，發布仍被強制阻擋。完整結果與持久化證據見 [PR2 audit](security/PR2_AUDIT.md)。沒有執行 registry push、npm publish、Pages deploy 或 main 合併。

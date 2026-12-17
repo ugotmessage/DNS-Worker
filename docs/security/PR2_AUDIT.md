@@ -1,6 +1,6 @@
 # PR #2 安全強化與隔離驗證
 
-日期：2026-12-16。分支：`feat/hybrid-doh-hardening`。**保留 Draft，不合併 main、不更新正式服務。** 使用者確認尚未建立 Cloudflare Access，要求先完成隔離驗證；真實租戶與裝置端驗收因此另列。
+隔離主機實測：2026-12-16；GitHub 乾淨環境複驗：2026-12-17。分支：`feat/hybrid-doh-hardening`。**保留 Draft，不合併 main、不更新正式服務。** 使用者確認尚未建立 Cloudflare Access，要求先完成隔離驗證；真實租戶與裝置端驗收因此另列。
 
 ## 已修正的問題
 
@@ -48,15 +48,28 @@ Guard 是唯一有限 root 初始化例外：使用 NET_ADMIN 安裝**自己的�
 
 缺少 guard、可寫 root filesystem、root 使用者的啟動嘗試均實際退出 1，見 [負向啟動測試](results/negative-preflights.json)。隔離容器、網路、資料卷及合成憑證已清理；正式映像、啟動時間與 restart count 保持一致，見 [清理與正式服務核對](results/cleanup.json)。
 
+## GitHub 乾淨環境複驗
+
+程式／測試 revision：`687186707e85e5dcfd3ac60f10ee9f99b74a4098`。
+
+| 檢查 | 實際結果 |
+| --- | --- |
+| [Node 22 與完整隔離 Docker 驗證](https://github.com/ugotmessage/DNS-Worker/actions/runs/49942439977) | 全部通過；標準 Dockerfile 與 guard 都由乾淨 runner 建置，16 個隔離階段及清理通過 |
+| [CodeQL](https://github.com/ugotmessage/DNS-Worker/actions/runs/49942439891) | 分析及 CodeQL 安全總結成功，沒有新增告警 |
+| [Trivy](https://github.com/ugotmessage/DNS-Worker/actions/runs/49942439917) | filesystem／secret／config 通過；應用與 guard 映像各 48 筆 HIGH、0 CRITICAL，均保持失敗 |
+| 發布閘門 | 使用上述真實 check-runs 重放 evaluator，`ok=false`、`fatal=true`，確實拒絕有漏洞的映像；10 個 mock 邊界案例亦通過 |
+
+原始 [CI 矩陣](results/ci-2026-12-17.json)、[隔離摘要與階段結果](results/ci-6871867/summary.json)、[去識別化 driver log](results/ci-6871867/driver.log)、[實際發布阻擋判定](results/release-gate-real-evaluation.json) 已版本化保存，避免只依賴短期 Actions artifact。CI 工具遇到的環境依賴、隱藏檔名前綴及 readonly WAL 驗證問題已修正；完整重跑成功。
+
 ## 自動掃描及發布阻擋
 
 初次提交 `172f47b` 的 CodeQL 發現密鑰路徑競態、測試 fixture 路徑競態與研究控制端錯誤資訊外洩，已逐項修正。第二次 `d9b9cdb` 的分析 job 成功，但 CodeQL 安全總結仍有兩項告警，不能把 job 成功當成安全掃描無告警；第三次 `6eeeff4` 的 CodeQL 安全總結及分析 job 均成功，沒有新增告警。
 
 Trivy 同時建置並掃描應用與 guard 映像，兩項 job 都是強制發布條件；guard 也會先套用可取得的 Debian 更新。
 
-第二次 GitHub Trivy filesystem／secret／config **通過**。映像 `d9b9cdb` 掃描為 **48 個 HIGH 套件告警、0 CRITICAL，仍失敗**，見 [原始掃描表](results/trivy-image-d9b9cdb.txt)。多個告警對應同一 CVE 的不同 Debian 套件，不能把數量視為 48 個獨立 CVE。已透過 apt upgrade 更新有修補版本的套件；其餘沒有 Debian 修補版本的項目保持可見，沒有全域 ignore／ignore-unfixed／continue-on-error。
+第二次與最終 GitHub Trivy filesystem／secret／config **通過**。映像 `d9b9cdb` 掃描為 **48 個 HIGH 套件告警、0 CRITICAL，仍失敗**，見 [原始掃描表](results/trivy-image-d9b9cdb.txt)。多個告警對應同一 CVE 的不同 Debian 套件，不能把數量視為 48 個獨立 CVE。已透過 apt upgrade 更新有修補版本的套件；其餘沒有 Debian 修補版本的項目保持可見，沒有全域 ignore／ignore-unfixed／continue-on-error。
 
-這個映像不得作為已通過漏洞驗收的正式發布。套件目前不可達或缺乏必要權限的分析，只能作為影響評估，不能代替有證據的修補或經審查的有限期 VEX。
+最終 guard 掃描同樣為 48 筆 HIGH、0 CRITICAL，見 [guard 原始掃描](results/trivy-guard-6871867.txt)。兩個映像的許多告警來自相同 Debian CVE，不可加總當作獨立漏洞。這些映像不得作為已通過漏洞驗收的正式發布。套件目前不可達或缺乏必要權限的分析，只能作為影響評估，不能代替有證據的修補或經審查的有限期 VEX。
 
 舊上游同步 workflow `454487747` 於 `2026-12-16T02:08:59Z` 已確認 `disabled_manually`。main 內容沒有變更；新版 review-only workflow 需在驗收合併後才可重新啟用。[上游審查與發布規則](../UPSTREAM_SECURITY_REVIEW.md) 說明其餘必要設定。
 

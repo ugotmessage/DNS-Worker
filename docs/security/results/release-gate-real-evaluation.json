@@ -1,0 +1,73 @@
+{
+  "ok": false,
+  "fatal": true,
+  "pending": false,
+  "ignored_self_names": [
+    "Wait for exact SHA security checks",
+    "Require successful security checks for this exact SHA",
+    "Release security gate",
+    "Build and Publish to npm",
+    "Build and Publish Alpha to npm",
+    "Build and Publish Canary to npm",
+    "Build and Publish Multi-Arch Image to Docker Hub",
+    "Build and Publish Alpha to Docker Hub",
+    "Build and Publish Canary to Docker Hub",
+    "build",
+    "deploy"
+  ],
+  "required_names": [
+    "CodeQL",
+    "Analyze JavaScript/TypeScript (javascript-typescript, none)",
+    "Filesystem, secret, and config scan",
+    "Built image scan without docker.sock",
+    "Guard image security scan",
+    "Node security unit checks",
+    "Isolated Docker lab driver"
+  ],
+  "states": [
+    {
+      "name": "CodeQL",
+      "slug": "github-advanced-security",
+      "state": "success",
+      "id": 153934575220
+    },
+    {
+      "name": "Analyze JavaScript/TypeScript (javascript-typescript, none)",
+      "slug": "github-actions",
+      "state": "success",
+      "id": 153933642332
+    },
+    {
+      "name": "Filesystem, secret, and config scan",
+      "slug": "github-actions",
+      "state": "success",
+      "id": 153933642673
+    },
+    {
+      "name": "Built image scan without docker.sock",
+      "slug": "github-actions",
+      "state": "failed",
+      "conclusion": "failure",
+      "id": 153933643331
+    },
+    {
+      "name": "Guard image security scan",
+      "slug": "github-actions",
+      "state": "failed",
+      "conclusion": "failure",
+      "id": 153933642986
+    },
+    {
+      "name": "Node security unit checks",
+      "slug": "github-actions",
+      "state": "success",
+      "id": 153933643107
+    },
+    {
+      "name": "Isolated Docker lab driver",
+      "slug": "github-actions",
+      "state": "success",
+      "id": 153933643567
+    }
+  ]
+}
