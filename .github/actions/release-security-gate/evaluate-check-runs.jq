@@ -4,6 +4,7 @@ def required_checks:
     {name: "Analyze JavaScript/TypeScript (javascript-typescript, none)", slug: "github-actions"},
     {name: "Filesystem, secret, and config scan", slug: "github-actions"},
     {name: "Built image scan without docker.sock", slug: "github-actions"},
+    {name: "Guard image security scan", slug: "github-actions"},
     {name: "Node security unit checks", slug: "github-actions"},
     {name: "Isolated Docker lab driver", slug: "github-actions"}
   ];

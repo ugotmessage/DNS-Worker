@@ -262,6 +262,6 @@ Dependabot 之後若更新 Action SHA，仍須重新 `git ls-remote` 核對，�
 - [ ] Branch protection、Environment reviewers、required checks 已開啟且不能 bypass
 - [ ] Trivy image job 在未忽略的前提下轉為 success
 - [ ] review-only sync 在合併進 `main` 並由 operator enable 之後，只開 PR、不寫 `main`
-- [ ] 工作樹中另有 `security-regressions.yml`（其他變更範圍）；目前遠端 default branch 找不到該 workflow。本 gate 已把 `Node security unit checks` / `Isolated Docker lab driver` 列為必要 check，且該 workflow 對 main／dev push 也執行；仍需等待分支實跑結果
+- [ ] 工作樹中另有 `security-regressions.yml`（其他變更範圍）；目前遠端 default branch 找不到該 workflow。本 gate 已把 `Node security unit checks` / `Isolated Docker lab driver` / `Guard image security scan` 列為必要 check，且該 workflow 對 main／dev push 也執行；仍需等待分支實跑結果
 
 若 Trivy image 或 CodeQL 失敗，應把結果當審查輸入，而不是關閉掃描或對映像做全面 ignore。不可把「workflow 已寫入工作樹」說成「發佈已被 GitHub Environment 擋住」。

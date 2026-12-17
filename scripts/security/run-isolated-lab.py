@@ -685,8 +685,11 @@ class IsolatedLab:
             self.app_image,
             [
                 "-e",
-                "import { Database } from 'bun:sqlite';"
-                "const db = new Database('/data/dns_worker.sqlite', { readonly: true });"
+                "import { Database } from 'bun:sqlite';import fs from 'node:fs';"
+                "fs.mkdirSync('/tmp/integrity',{recursive:true});"
+                "for(const n of ['dns_worker.sqlite','dns_worker.sqlite-wal','dns_worker.sqlite-shm']){"
+                "try{fs.copyFileSync('/data/'+n,'/tmp/integrity/'+n)}catch(e){if(e.code!=='ENOENT')throw e;}}"
+                "const db = new Database('/tmp/integrity/dns_worker.sqlite', { readonly: true });"
                 "const row = db.query('PRAGMA integrity_check').get();"
                 "const value = row && (row.integrity_check || Object.values(row)[0]);"
                 "if (value !== 'ok') process.exit(2);"

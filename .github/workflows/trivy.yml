@@ -160,3 +160,61 @@ jobs:
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image
+
+  guard-image:
+    name: Guard image security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Trivy
+        uses: ./.github/actions/install-trivy
+
+      - name: Build local image
+        env:
+          IMAGE_TAG: dns-worker-guard-ci:${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docker build --file deploy/security/Dockerfile.guard --tag "${IMAGE_TAG}" .
+
+      - name: Export image tarball
+        env:
+          IMAGE_TAG: dns-worker-guard-ci:${{ github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/images"
+          docker save "${IMAGE_TAG}" --output "${RUNNER_TEMP}/images/dns-worker-guard-ci.tar"
+
+      - name: Scan image tarball
+        run: |
+          set -euo pipefail
+          unset DOCKER_HOST || true
+          scan_status=0
+          trivy image \
+            --input "${RUNNER_TEMP}/images/dns-worker-guard-ci.tar" \
+            --scanners vuln,secret,misconfig \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            --format sarif \
+            --output trivy-guard-image.sarif || scan_status=$?
+          trivy image \
+            --input "${RUNNER_TEMP}/images/dns-worker-guard-ci.tar" \
+            --scanners vuln,secret,misconfig \
+            --severity HIGH,CRITICAL \
+            --exit-code 0 \
+            --format table
+          exit "${scan_status}"
+
+      - name: Upload image SARIF
+        if: always() && hashFiles('trivy-guard-image.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy-guard-image.sarif
+          category: trivy-guard-image

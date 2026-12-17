@@ -57,6 +57,7 @@ required_success() {
       {id:12, name:"Analyze JavaScript/TypeScript (javascript-typescript, none)", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}},
       {id:13, name:"Filesystem, secret, and config scan", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}},
       {id:14, name:"Built image scan without docker.sock", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}},
+      {id:17, name:"Guard image security scan", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}},
       {id:15, name:"Node security unit checks", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}},
       {id:16, name:"Isolated Docker lab driver", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}}
     ]

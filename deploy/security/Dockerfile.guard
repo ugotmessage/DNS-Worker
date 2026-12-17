@@ -10,6 +10,7 @@ LABEL org.opencontainers.image.title="DNS Worker egress guard" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
 RUN apt-get update && \
+    apt-get upgrade -y && \
     apt-get install -y --no-install-recommends nftables util-linux ca-certificates && \
     rm -rf /var/lib/apt/lists/* && \
     printf '%s\n' 'dns-worker:x:10001:10001:DNS Worker:/tmp:/usr/sbin/nologin' >> /etc/passwd && \

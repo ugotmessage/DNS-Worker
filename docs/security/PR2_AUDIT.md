@@ -39,16 +39,20 @@ Guard 是唯一有限 root 初始化例外：使用 NET_ADMIN 安裝**自己的�
 | 持久密鑰與容器靜態契約 | 通過 |
 | 效能相容、TTL、cache publication、H2 並行、GeoIP singleflight、測試工具 | 通過 |
 | 註冊、配額、邀請碼、Turnstile、session/Turso 新鮮授權、遷移契約 | 通過 |
-| 舊整合 test_serverfull 在 Mac Node | UDP bind ENOTSUP，不能視為完整回歸通過；本機 Bun 1.4.5 完整 UDP／DoT／HTTP／HTTPS／H2／DoH／Access／cookie 整合已由主代理重跑通過；Linux Node CI 另記 |
+| 完整 Serverfull 整合 | 本機 Bun 1.4.5 及 Linux Node 22 CI 通過 UDP／DoT／HTTP／HTTPS／H2／DoH／Access／cookie；Mac Node 26 有既有 UDP reusePort ENOTSUP 限制 |
 | 真實 guard 啟動 | healthy；PID 1 UID/GID 10001、CapInh/Prm/Eff/Bnd/Amb 全 0、NNP=1；marker root/0444 且 netns inode 相符 |
 | 出站原生 TCP / DNS | 公網 HTTPS、bootstrap 可用；LAN、gateway 主機、活私網 canary、metadata、mapped/NAT64/ULA 探測失敗；IPv6 無路由的結果不冒充已送出封包的 filter counter 證明 |
 | 真實 Docker 卷遷移 | 舊 root 卷先被 preflight 拒絕；全卷備份及 integrity_check 通過；遷移後同一 preflight 通過，DB／JWT／加密快照／config 位元組一致 |
 | 應用端到端／撤銷／重啟／日誌 | 22 項 active HTTP 檢查通過；重建後原 session／簽章有效；熱快取撤銷／未綁定 AP 404、撤銷 session 401、DB 故障 503；4 次查詢全數落庫，遵循原有約 10 秒批次窗口 |
 | 加密資料連續性 | 遷移及容器重建後，以原持久密鑰成功解密合成資料列；無金鑰輪替 |
 
+缺少 guard、可寫 root filesystem、root 使用者的啟動嘗試均實際退出 1，見 [負向啟動測試](results/negative-preflights.json)。隔離容器、網路、資料卷及合成憑證已清理；正式映像、啟動時間與 restart count 保持一致，見 [清理與正式服務核對](results/cleanup.json)。
+
 ## 自動掃描及發布阻擋
 
 初次提交 `172f47b` 的 CodeQL 發現密鑰路徑競態、測試 fixture 路徑競態與研究控制端錯誤資訊外洩，已逐項修正。第二次 `d9b9cdb` 的分析 job 成功，但 CodeQL 安全總結仍有兩項告警，不能把 job 成功當成安全掃描無告警；第三次 `6eeeff4` 的 CodeQL 安全總結及分析 job 均成功，沒有新增告警。
+
+Trivy 同時建置並掃描應用與 guard 映像，兩項 job 都是強制發布條件；guard 也會先套用可取得的 Debian 更新。
 
 第二次 GitHub Trivy filesystem／secret／config **通過**。映像 `d9b9cdb` 掃描為 **48 個 HIGH 套件告警、0 CRITICAL，仍失敗**，見 [原始掃描表](results/trivy-image-d9b9cdb.txt)。多個告警對應同一 CVE 的不同 Debian 套件，不能把數量視為 48 個獨立 CVE。已透過 apt upgrade 更新有修補版本的套件；其餘沒有 Debian 修補版本的項目保持可見，沒有全域 ignore／ignore-unfixed／continue-on-error。
 
