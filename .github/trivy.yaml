@@ -1,0 +1,17 @@
+scan:
+  skip-dirs:
+    - .git
+    - node_modules
+    - web/node_modules
+    - docs/node_modules
+    - dist
+    - static
+    - docs/dist
+    - docs/.astro
+
+severity:
+  - HIGH
+  - CRITICAL
+
+vulnerability:
+  ignore-unfixed: false

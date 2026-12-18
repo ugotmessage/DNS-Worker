@@ -12,6 +12,7 @@ import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { unstable_splitSqlQuery } from "wrangler";
 import { EMBEDDED_MIGRATIONS } from "../src/lib/turso/embeddedMigrations";
 import { initNodeGlobals } from "../src/serverfull/cache";
+import { getAccessFixture } from "./helpers/accessFixture";
 
 interface BenchmarkEntry {
   name: string;
@@ -26,6 +27,8 @@ async function runTests(): Promise<void> {
   initNodeGlobals();
 
   const repoRoot = path.resolve(__dirname, "..");
+  const accessFixture = await getAccessFixture();
+  const accessBootstrapToken = await accessFixture.signJwt();
 
   const workerSrc = `
 import {
@@ -63,6 +66,18 @@ import {
   verifyTOTPWithStep
 } from ${JSON.stringify(path.join(repoRoot, "src/lib/totp.ts"))};
 import { handleAuthRegisterRequest } from ${JSON.stringify(path.join(repoRoot, "src/api/auth/register.ts"))};
+import { authenticateCloudflareAccess } from ${JSON.stringify(path.join(repoRoot, "src/lib/cloudflareAccess.ts"))};
+const ACCESS_JWKS = ${JSON.stringify(accessFixture.publicJwk)};
+const ACCESS_BOOTSTRAP_TOKEN = ${JSON.stringify(accessBootstrapToken)};
+const ACCESS_JWKS_URL = ${JSON.stringify(accessFixture.jwksUrl)};
+function installAccessJwksStub() {
+  const originalFetch = globalThis.fetch.bind(globalThis);
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url === ACCESS_JWKS_URL) return Response.json({ keys: [ACCESS_JWKS] });
+    return originalFetch(input, init);
+  };
+}
 import { handleLoginRequest } from ${JSON.stringify(path.join(repoRoot, "src/api/auth/login.ts"))};
 import { handleSessionLockRequest } from ${JSON.stringify(path.join(repoRoot, "src/api/auth/lock.ts"))};
 import { handlePinRequest } from ${JSON.stringify(path.join(repoRoot, "src/api/account/security/pin.ts"))};
@@ -106,27 +121,54 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/verify-compat") {
+      installAccessJwksStub();
       const results = {};
 
       // 1. Password v3 signup + prelogin (no serverSalt) + login
       {
-        const signupRes = await handleAuthRegisterRequest(
-          new Request("https://worker.test/api/auth/signup", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "CF-Connecting-IP": "198.51.100.1",
-              "CF-IPLatitude": "35.6895",
-              "CF-IPLongitude": "139.6917"
-            },
-            body: JSON.stringify({
-              username: "v3user01",
-              password: "StrongPassword!123"
-            })
-          }),
-          env
-        );
+        const unsignedSignup = new Request("https://worker.test/api/auth/signup", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "CF-Connecting-IP": "198.51.100.1",
+            "CF-IPLatitude": "35.6895",
+            "CF-IPLongitude": "139.6917"
+          },
+          body: JSON.stringify({
+            username: "v3user01",
+            password: "StrongPassword!123"
+          })
+        });
+        const unsignedSignupRes = await handleAuthRegisterRequest(unsignedSignup, env);
+        if (unsignedSignupRes.status !== 403) {
+          throw new Error("unsigned first-admin signup must be denied: " + unsignedSignupRes.status);
+        }
+        if (await unsignedSignupRes.text() !== "registration_disabled") {
+          throw new Error("unsigned first-admin signup must return registration_disabled");
+        }
+
+        const signupReq = new Request("https://worker.test/api/auth/signup", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "CF-Connecting-IP": "198.51.100.1",
+            "CF-IPLatitude": "35.6895",
+            "CF-IPLongitude": "139.6917",
+            "Cf-Access-Jwt-Assertion": ACCESS_BOOTSTRAP_TOKEN
+          },
+          body: JSON.stringify({
+            username: "v3user01",
+            password: "StrongPassword!123"
+          })
+        });
+        if (!(await authenticateCloudflareAccess(signupReq, env))) {
+          throw new Error("Access bootstrap authentication failed");
+        }
+        const signupRes = await handleAuthRegisterRequest(signupReq, env);
         if (signupRes.status !== 200) throw new Error("v3 signup failed: " + await signupRes.text());
+        await env.DB.prepare(
+          "INSERT INTO system_settings (key, value, updated_at) VALUES ('registration_enabled', 'true', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at"
+        ).bind(Math.floor(Date.now() / 1000)).run();
         const row = await env.DB.prepare("SELECT password_version, hashed_password FROM users WHERE username = 'v3user01'").first();
         if (!row || row.password_version !== 3) throw new Error("Expected password_version = 3");
 
@@ -673,7 +715,10 @@ export default {
       compatibilityFlags: ["nodejs_compat"],
       d1Databases: { DB: "test-crypto-opt-db" },
       bindings: {
-        JWT_SECRET: "benchmark_super_secure_jwt_secret_key_64_characters_long_0001"
+        JWT_SECRET: "benchmark_super_secure_jwt_secret_key_64_characters_long_0001",
+        CF_ACCESS_TEAM_DOMAIN: accessFixture.team,
+        CF_ACCESS_AUD: accessFixture.audience,
+        CF_ACCESS_BOOTSTRAP_EMAIL: accessFixture.email
       }
     } as any)
   );

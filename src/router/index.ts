@@ -13,6 +13,8 @@ import { handleMapDataRequest } from '../api/mapData';
 import { handleApiRouter } from './api';
 import { handleAssetsRouter } from './assets';
 import { RouterRuntimeContext } from './runtimeConfig';
+import { hybridOrigins, classifyHybridRequest } from './hybrid';
+import { authenticateCloudflareAccess } from '../lib/cloudflareAccess';
 
 export { detectServerfullMode, resolveDbConfigStatus } from './runtimeConfig';
 export type { RouterRuntimeContext } from './runtimeConfig';
@@ -27,6 +29,25 @@ export async function routeRequest(
   runtimeCtx: RouterRuntimeContext
 ): Promise<{ response: Response; currentUser: User | null }> {
   const url = new URL(request.url);
+  try {
+    const origins = hybridOrigins(env);
+    if (!origins) return { currentUser: null, response: new Response("Secure origins must be configured", { status: 503, headers: { "Cache-Control": "no-store" } }) };
+    if (origins) {
+      const route = classifyHybridRequest(request, origins);
+      if (route === 'reject') return { currentUser: null, response: new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } }) };
+      if (route === 'public-doh') {
+        const answer = await handleDoHRequest(request, env, ctx, url.pathname.slice(1), true);
+        const headers = new Headers(answer.headers);
+        headers.set('Cache-Control', 'no-store');
+        return { currentUser: null, response: new Response(answer.body, { status: answer.status, headers }) };
+      }
+      if (!(await authenticateCloudflareAccess(request, env))) {
+        return { currentUser: null, response: new Response('Cloudflare Access authentication required', { status: 403, headers: { 'Cache-Control': 'no-store' } }) };
+      }
+    }
+  } catch {
+    return { currentUser: null, response: new Response('Service Unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } }) };
+  }
 
   if (url.pathname === '/world-110m.json') {
     return { currentUser: null, response: await handleMapDataRequest(request, env, ctx) };

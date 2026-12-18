@@ -1,6 +1,9 @@
+import { ageDnsPacketTtls } from "../utils/dns/cacheTtl";
+import { recordSuccessAndCache } from "./resolver/observability";
+import { getProfileLogPublicKey } from "./logBatcher";
 import { Context, DNSQuery, ProfileSettings, ResolutionResult } from "../types";
 import { DEFAULT_FAIL_OPEN_UPSTREAM } from "../constants/presets";
-import { buildResponse } from "../utils/dns";
+import { buildResponse, parseDNSAnswer } from "../utils/dns";
 import {
   buildDnsQueryVariantKey,
   computeDnsCacheKey,
@@ -136,19 +139,33 @@ export const pipeline = {
       computeDnsCacheKeySync(context.profileId, query.name, query.type, cacheVariant) ??
       (await computeDnsCacheKey(context.profileId, query.name, query.type, cacheVariant));
     const cached = getCachedDnsEntry(dnsCacheKey);
-    if (cached) {
+    // Loading the cached config retains current logging/privacy policy on hits.
+    const hitConfig = cached ? await pipelineConfig.load(context, track) : null;
+    let mayServeCache = false;
+    if (cached && hitConfig && Number(hitConfig.settings.log_retention_days) !== 0) {
+      try { mayServeCache = !(await getProfileLogPublicKey(context.env.DB, context.profileId)); }
+      catch { mayServeCache = false; }
+    }
+    if (cached && hitConfig && mayServeCache && getCachedDnsEntry(dnsCacheKey) === cached) {
       // 这里的 cached.answer 已经是完整的 DNS 报文
       // 关键：DNS ID 必须匹配原始查询。ID 位于报文的前 2 字节。
-      const response = new Uint8Array(cached.answer);
+      const now = Date.now();
+      const remaining = Math.max(0, Math.floor((cached.expiresAt - now) / 1000));
+      const elapsed = Math.max(0, (now - (cached.cachedAt ?? (cached.expiresAt - cached.ttl * 1000))) / 1000);
+      const response = ageDnsPacketTtls(cached.answer, elapsed);
       if (response.length >= 2 && query.raw.length >= 2) {
         response[0] = query.raw[0];
         response[1] = query.raw[1];
       }
 
+      recordSuccessAndCache(request, query, context, hitConfig.settings, "PASS",
+        cached.reason || "Memory Cache", parseDNSAnswer(response), response, remaining,
+        cached.upstream || hitConfig.settings.upstream?.[0] || "", cached.ecs,
+        cached.upstreamProtocol, false); // Log every hit; never refresh its expiry.
       track('dns_cache_mem');
       return finalize({
         answer: response,
-        ttl: Math.ceil((cached.expiresAt - Date.now()) / 1000),
+        ttl: remaining,
         action: cached.action,
         reason: cached.reason
       });

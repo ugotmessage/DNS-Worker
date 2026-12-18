@@ -5,7 +5,7 @@ import { clsx } from "clsx";
 import { useTranslation } from "react-i18next";
 import { generateMobileConfig, formatProfileLabel, extractDomain } from "../../../utils/mobileconfig";
 import { StepStampWatermark } from "./StepStampWatermark";
-import { useDeploymentMode, getDisplayOrigin, getDisplayHostname } from "../../../hooks/useDeploymentMode";
+import { useDeploymentMode, getDohOrigin } from "../../../hooks/useDeploymentMode";
 import { isDummyOrPlaceholderDomain } from "../../../services";
 import type { SetupTabId } from "../../../constants/deviceTypes";
 
@@ -38,8 +38,9 @@ export const SetupTabs: React.FC<SetupTabsProps> = ({
 }) => {
   const { t } = useTranslation();
   const { isCloudflare, isDemoMode, demoDomain } = useDeploymentMode();
-  const displayOrigin = getDisplayOrigin(isDemoMode, demoDomain);
-  const displayHostname = getDisplayHostname(isDemoMode, demoDomain);
+  const displayOrigin = getDohOrigin(isDemoMode, demoDomain);
+  const displayHostname = new URL(displayOrigin || window.location.origin).hostname;
+  const hybridMode = Boolean(window.DNS_WORKER_CONFIG?.publicDohOrigin) && !isDemoMode;
   const resolvedDohUrl = dohUrl || `${displayOrigin}/${profileKey}`;
   const canDownloadAppleProfile = displayOrigin.startsWith("https://") && Boolean(profileKey);
 
@@ -226,7 +227,7 @@ export const SetupTabs: React.FC<SetupTabsProps> = ({
           <div className="space-y-4 md:ml-4 mt-4 md:mt-0">
             <H5 className="font-bold">{t("setup.linuxTitle")}</H5>
             <p className="text-sm">{t("setup.linuxDesc")}</p>
-
+            {hybridMode ? <Callout intent={Intent.PRIMARY}>{t("setup.hybridLinuxHint", { defaultValue: "Configure a DoH-compatible Linux client manually with the URL above. The public setup script is disabled in hybrid mode." })}</Callout> : <>
             <div className="mt-4">
               <p className="text-sm font-bold mb-2">{t("setup.linuxStep1")}</p>
               <div className="relative group">
@@ -248,6 +249,7 @@ export const SetupTabs: React.FC<SetupTabsProps> = ({
             <div className="mt-4">
               <p className="text-sm font-bold">{t("setup.linuxStep2")}</p>
             </div>
+            </>}
           </div>
         }
       />
@@ -310,10 +312,10 @@ export const SetupTabs: React.FC<SetupTabsProps> = ({
             <H5 className="font-bold">{t("setup.androidTitle")}</H5>
             <p className="text-sm">{t("setup.androidDesc")}</p>
 
-            {isCloudflare ? (
+            {isCloudflare || hybridMode ? (
               <Callout intent={Intent.WARNING} icon="warning-sign" className="text-xs">
-                <div className="font-semibold mb-1">{t("setup.dotUnavailableCfTitle")}</div>
-                <div>{t("setup.dotUnavailableCfDesc")}</div>
+                <div className="font-semibold mb-1">{t(hybridMode ? "setup.hybridDotTitle" : "setup.dotUnavailableCfTitle", { defaultValue: "DoT / DoQ unavailable" })}</div>
+                <div>{t(hybridMode ? "setup.hybridDotDesc" : "setup.dotUnavailableCfDesc", { defaultValue: "Use the public DoH URL; native port 853 is disabled in hybrid mode." })}</div>
               </Callout>
             ) : (
               (() => {
@@ -361,7 +363,7 @@ export const SetupTabs: React.FC<SetupTabsProps> = ({
               })()
             )}
 
-            {!isCloudflare && (
+            {!isCloudflare && !hybridMode && (
               <Callout intent={Intent.PRIMARY} icon="info-sign" className="text-xs">
                 {t("setup.androidWarning")}
               </Callout>

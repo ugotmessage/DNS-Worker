@@ -144,7 +144,7 @@ export function loadEnvFiles(rootDir: string = process.cwd()): string[] {
     }
 
     const fileName = path.basename(filePath);
-    if (fileName !== '.env.serverfull' && fileName !== '.dev.vars') {
+    if (process.env.DNS_WORKER_CONTAINER !== 'true' && fileName !== '.env.serverfull' && fileName !== '.dev.vars') {
       syncMissingEnvFields(filePath);
     }
 

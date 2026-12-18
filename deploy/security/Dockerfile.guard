@@ -1,0 +1,47 @@
+# syntax=docker/dockerfile:1
+
+# Verified registry index digest (Docker Hub, 2026-12-17):
+#   alpine:3.24  sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+# Matches the Alpine 3.24 userspace family of oven/bun:1.4.5-alpine.
+# Debian trixie currently fails the HIGH/CRITICAL image gate with unfixed findings.
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+
+LABEL org.opencontainers.image.title="DNS Worker egress guard" \
+      org.opencontainers.image.description="Namespace nftables egress guard for DNS Worker. No listeners." \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
+
+# Alpine packages nft at /usr/sbin/nft and setpriv at /bin/setpriv.
+# The existing guard scripts invoke /usr/bin/setpriv, so keep that path.
+RUN apk upgrade --no-cache && \
+    apk add --no-cache nftables setpriv ca-certificates && \
+    if [ ! -e /usr/bin/setpriv ]; then mkdir -p /usr/bin && ln -s /bin/setpriv /usr/bin/setpriv; fi && \
+    printf '%s\n' 'dns-worker:x:10001:10001:DNS Worker:/tmp:/sbin/nologin' >> /etc/passwd && \
+    printf '%s\n' 'dns-worker:x:10001:' >> /etc/group && \
+    mkdir -p /run/dns-worker-guard /tmp && \
+    chmod 755 /run/dns-worker-guard && \
+    chmod 1777 /tmp
+
+COPY scripts/security/guard-entrypoint.sh /usr/local/sbin/guard-entrypoint.sh
+COPY scripts/security/guard-healthcheck.sh /usr/local/sbin/guard-healthcheck.sh
+COPY scripts/security/bridge-validate.sh /usr/local/sbin/bridge-validate.sh
+COPY scripts/security/nftables.rules.template /usr/local/share/dns-worker-guard/nftables.rules.template
+
+RUN chmod 0555 /usr/local/sbin/guard-entrypoint.sh /usr/local/sbin/guard-healthcheck.sh /usr/local/sbin/bridge-validate.sh && \
+    chmod 0444 /usr/local/share/dns-worker-guard/nftables.rules.template
+
+ENV DNS_WORKER_HTTP_PORT=10080 \
+    DNS_WORKER_BRIDGE_SUBNET=172.30.53.0/29 \
+    DNS_WORKER_BRIDGE_GATEWAY=172.30.53.1 \
+    DNS_WORKER_GUARD_IP=172.30.53.2
+
+# Startup is root only long enough to install namespace nftables, then drops to 10001.
+# Scoped exception: the listener-free namespace initializer installs nftables, then
+# execs UID 10001 with empty permitted/effective/bounding capabilities. App is never root.
+# Revalidate real deployment evidence before renewing this exception.
+# trivy:ignore:DS-0002:exp:2027-01-31
+USER 0:0
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=5 \
+  CMD ["/usr/local/sbin/guard-healthcheck.sh"]
+
+ENTRYPOINT ["/usr/local/sbin/guard-entrypoint.sh"]

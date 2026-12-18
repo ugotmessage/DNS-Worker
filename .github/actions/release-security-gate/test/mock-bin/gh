@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+LOG_FILE="${MOCK_GH_LOG:?MOCK_GH_LOG is required}"
+SCENARIO="${MOCK_GH_SCENARIO:?MOCK_GH_SCENARIO is required}"
+EXPECTED_SHA="${MOCK_EXPECTED_SHA:?MOCK_EXPECTED_SHA is required}"
+mkdir -p "$(dirname "${LOG_FILE}")"
+printf '%s\n' "$*" >> "${LOG_FILE}"
+
+paginate=0
+slurp=0
+endpoint=""
+args=("$@")
+i=0
+while [ "${i}" -lt "${#args[@]}" ]; do
+  arg="${args[$i]}"
+  case "${arg}" in
+    api)
+      ;;
+    --paginate)
+      paginate=1
+      ;;
+    --slurp)
+      slurp=1
+      ;;
+    --method|-X|--jq|-q|--header|-H|--input|--hostname|--cache|--template|-t|--field|-F|--raw-field|-f|--preview|-p)
+      i=$((i + 1))
+      ;;
+    --*)
+      ;;
+    *)
+      if [ -z "${endpoint}" ]; then
+        endpoint="${arg}"
+      fi
+      ;;
+  esac
+  i=$((i + 1))
+done
+
+if [ -z "${endpoint}" ]; then
+  echo "mock gh: missing endpoint" >&2
+  exit 1
+fi
+
+emit_page() {
+  local checks_json="$1"
+  local count
+  count="$(printf '%s' "${checks_json}" | jq 'length')"
+  jq -n --argjson checks "${checks_json}" --argjson count "${count}" '{total_count:$count, check_runs:$checks}'
+}
+
+required_success() {
+  local sha="$1"
+  jq -n --arg sha "${sha}" '
+    [
+      {id:11, name:"CodeQL", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-advanced-security"}},
+      {id:12, name:"Analyze JavaScript/TypeScript (javascript-typescript, none)", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}},
+      {id:13, name:"Filesystem, secret, and config scan", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}},
+      {id:14, name:"Built image scan without docker.sock", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}},
+      {id:17, name:"Guard image security scan", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}},
+      {id:15, name:"Node security unit checks", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}},
+      {id:16, name:"Isolated Docker lab driver", status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}}
+    ]
+  '
+}
+
+case "${endpoint}" in
+  repos/*/compare/*)
+    printf '%s\n' '{"status":"identical"}'
+    exit 0
+    ;;
+esac
+
+if [[ "${endpoint}" != *"/commits/${EXPECTED_SHA}/check-runs?per_page=100&filter=all" ]]; then
+  echo "mock gh: unexpected endpoint ${endpoint}" >&2
+  exit 1
+fi
+
+if [ "${paginate}" -ne 1 ] || [ "${slurp}" -ne 1 ]; then
+  echo "mock gh: check-runs fetch must use --paginate --slurp" >&2
+  exit 1
+fi
+
+case "${SCENARIO}" in
+  fresh-success)
+    jq -n --argjson page "$(emit_page "$(required_success "${EXPECTED_SHA}")")" '[$page]'
+    ;;
+  codeql-alert-failure)
+    checks="$(required_success "${EXPECTED_SHA}" | jq 'map(if .name == "CodeQL" then .conclusion = "failure" else . end)')"
+    jq -n --argjson page "$(emit_page "${checks}")" '[$page]'
+    ;;
+  missing)
+    jq -n --argjson page "$(emit_page '[]')" '[$page]'
+    ;;
+  wrong-sha)
+    other="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    jq -n --argjson page "$(emit_page "$(required_success "${other}")")" '[$page]'
+    ;;
+  spoofed-app)
+    checks="$(required_success "${EXPECTED_SHA}" | jq 'map(if .name == "CodeQL" then .app.slug = "github-actions" else . end)')"
+    jq -n --argjson page "$(emit_page "${checks}")" '[$page]'
+    ;;
+  pagination)
+    page1="$(jq -n --arg sha "${EXPECTED_SHA}" '
+      [range(1;101) | {id:., name:("noise-"+tostring), status:"completed", conclusion:"success", head_sha:$sha, app:{slug:"github-actions"}}]
+    ')"
+    page2="$(required_success "${EXPECTED_SHA}")"
+    jq -n --argjson p1 "$(emit_page "${page1}")" --argjson p2 "$(emit_page "${page2}")" '[$p1,$p2]'
+    ;;
+  *)
+    echo "mock gh: unknown scenario ${SCENARIO}" >&2
+    exit 1
+    ;;
+esac

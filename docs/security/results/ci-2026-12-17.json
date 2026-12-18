@@ -1,0 +1,76 @@
+{
+  "revision": "687186707e85e5dcfd3ac60f10ee9f99b74a4098",
+  "checks": [
+    {
+      "name": "CodeQL",
+      "app": "github-advanced-security",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/runs/153934575220",
+      "title": "No new alerts in code changed by this pull request"
+    },
+    {
+      "name": "Trivy",
+      "app": "github-advanced-security",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/runs/153933869299",
+      "title": "No new alerts in code changed by this pull request"
+    },
+    {
+      "name": "Isolated Docker lab driver",
+      "app": "github-actions",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/49942439977/job/153933643567",
+      "title": null
+    },
+    {
+      "name": "Built image scan without docker.sock",
+      "app": "github-actions",
+      "conclusion": "failure",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/49942439917/job/153933643331",
+      "title": null
+    },
+    {
+      "name": "Node security unit checks",
+      "app": "github-actions",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/49942439977/job/153933643107",
+      "title": null
+    },
+    {
+      "name": "Guard image security scan",
+      "app": "github-actions",
+      "conclusion": "failure",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/49942439917/job/153933642986",
+      "title": null
+    },
+    {
+      "name": "Filesystem, secret, and config scan",
+      "app": "github-actions",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/49942439917/job/153933642673",
+      "title": null
+    },
+    {
+      "name": "Analyze JavaScript/TypeScript (javascript-typescript, none)",
+      "app": "github-actions",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/49942439891/job/153933642332",
+      "title": null
+    },
+    {
+      "name": "Isolated Docker lab driver",
+      "app": "github-actions",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/49942431460/job/153933613983",
+      "title": null
+    },
+    {
+      "name": "Node security unit checks",
+      "app": "github-actions",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/49942431460/job/153933613463",
+      "title": null
+    }
+  ],
+  "scope": "Synthetic isolated acceptance. Image CVE gates remain blocking; no main merge or production deployment."
+}

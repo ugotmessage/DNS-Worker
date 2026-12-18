@@ -1,0 +1,20 @@
+name: Release security gate
+description: Fail-closed wait for CodeQL and Trivy checks on the exact GITHUB_SHA before any publish credentials, npm publish, Docker login, or Pages deploy.
+inputs:
+  github-token:
+    description: GitHub token with checks:read, actions:read, and contents:read. Must be github.token. Do not pass publish secrets.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Wait for exact SHA security checks
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+        GITHUB_SHA: ${{ github.sha }}
+        GITHUB_REF: ${{ github.ref }}
+        GITHUB_EVENT_NAME: ${{ github.event_name }}
+      run: bash "${GITHUB_ACTION_PATH}/gate.sh"

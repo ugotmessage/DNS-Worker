@@ -1,3 +1,4 @@
+import { isAccessBootstrapOwner } from '../../lib/cloudflareAccess';
 import { Env } from "../../types";
 import { UserModel } from "../../models/user";
 import { SystemSettingsModel } from "../../models/systemSettings";
@@ -27,7 +28,7 @@ export async function handleAuthConfigRequest(request: Request, env: Env): Promi
       settingsModel.get('turnstile_site_key'),
       settingsModel.get('turnstile_enabled_signup'),
       settingsModel.get('turnstile_enabled_login'),
-      userModel.count().catch(() => 0),
+      userModel.count(),
       settingsModel.get('registration_enabled'),
       settingsModel.get('invite_code_enabled'),
       settingsModel.get('max_users')
@@ -43,7 +44,7 @@ export async function handleAuthConfigRequest(request: Request, env: Env): Promi
       turnstile_enabled_login: loginEnabled === 'true',
       optional_session_expiration_days: Number(env.OPTIONAL_SESSION_EXPIRATION_DAYS) || 7,
       has_users: hasUsers,
-      registration_enabled: registrationEnabled !== 'false' && !isMaxUsersReached,
+      registration_enabled: (hasUsers ? registrationEnabled === 'true' : isAccessBootstrapOwner(request, env)) && !isMaxUsersReached,
       invite_code_enabled: hasUsers && inviteCodeEnabled === 'true',
       max_users: maxUsers > 0 ? maxUsers : null,
       max_users_reached: isMaxUsersReached

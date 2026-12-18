@@ -15,6 +15,8 @@ import { handleMeRequest } from "../src/api/account/me";
 import { handleSecurityRequest } from "../src/api/account/security";
 import { generateTOTPSecret } from "../src/lib/totp";
 import type { Env, ExecutionContext, User } from "../src/types";
+import { SystemSettingsModel } from "../src/models/systemSettings";
+import { getAccessFixture } from "./helpers/accessFixture";
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -99,8 +101,14 @@ async function run(): Promise<void> {
   const ctx = createMockCtx();
 
   try {
-    // 1. Register a passwordless user (`skipPassword: true`)
-    const signupReq = new Request("https://example.com/api/auth/signup", {
+    const accessFixture = await getAccessFixture();
+    accessFixture.applyEnv(env);
+    const restoreJwksFetch = accessFixture.installJwksFetchStub();
+    const settingsModel = new SystemSettingsModel(d1);
+
+    try {
+    // First administrator requires a signed, WeakMap-authenticated Access identity.
+    const unsignedFirstAdmin = new Request("https://example.com/api/auth/signup", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -114,6 +122,25 @@ async function run(): Promise<void> {
         turnstileToken: null,
       }),
     });
+    const unsignedFirstAdminRes = await handleAuthRegisterRequest(unsignedFirstAdmin, env);
+    assert.equal(unsignedFirstAdminRes.status, 403, "Unsigned first-admin bootstrap must be denied");
+    assert.equal(await unsignedFirstAdminRes.text(), "registration_disabled");
+
+    // 1. Register a passwordless user (`skipPassword: true`)
+    const signupReq = await accessFixture.authenticateRequest(new Request("https://example.com/api/auth/signup", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "CF-Connecting-IP": "198.51.100.10",
+        "CF-IPLatitude": "37.7749",
+        "CF-IPLongitude": "-122.4194",
+      },
+      body: JSON.stringify({
+        username: "pwlessuser",
+        skipPassword: true,
+        turnstileToken: null,
+      }),
+    }), env);
     const signupRes = await handleAuthRegisterRequest(signupReq, env);
     assert.equal(signupRes.status, 200, `Signup failed: ${signupRes.status}`);
     const signupJson = (await signupRes.json()) as {
@@ -286,6 +313,9 @@ async function run(): Promise<void> {
     );
     assert.equal(disableAfterAddRes.status, 200);
 
+    await settingsModel.set("registration_enabled", "true");
+    SystemSettingsModel.clearMemoryCache();
+
     // 8. Regression: Password-enabled account enrolling TOTP must isolate setup `totpTokenHash`
     // from `verifyUserReauth`, reject missing credentials with 403, reject bad TOTP code with 400,
     // and succeed with password or recoveryKey step-up re-authentication.
@@ -419,6 +449,9 @@ async function run(): Promise<void> {
     assert.equal(goodPwConfirmRes.status, 200);
 
     console.log("[PASS] All passwordless signup & account management tests passed!");
+    } finally {
+      restoreJwksFetch();
+    }
   } finally {
     sqlite.close();
     if (prevCaches === undefined) {

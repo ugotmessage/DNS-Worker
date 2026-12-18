@@ -5,6 +5,8 @@
 
 import { Env } from '../../types';
 import { isForcePqcEnabled } from '../../utils/tlsConfig';
+import { isSafeUrl } from '../../utils/validator';
+import { safeFetchRuntime } from '../../utils/safeFetch';
 
 /**
  * Supported database service engine types.
@@ -129,6 +131,13 @@ export async function verifyTursoConnection(
         message: 'FORCE_PQC=true forbids plaintext http:// Turso URLs; use https:// or libsql://.'
       };
     }
+    if (!isSafeUrl(normalizedUrl) || parsed.username || parsed.password) {
+      return {
+        ok: false,
+        errorCode: 'invalid_url',
+        message: 'TURSO_DATABASE_URL is invalid. Private networks, localhosts, credentials, and internal domains are not allowed.'
+      };
+    }
   } catch {
     return {
       ok: false,
@@ -149,7 +158,7 @@ export async function verifyTursoConnection(
   let result: TursoHealthResult;
 
   try {
-    const res = await fetch(`${normalizedUrl}/v2/pipeline`, {
+    const res = await safeFetchRuntime.fetch(`${normalizedUrl}/v2/pipeline`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -161,7 +170,9 @@ export async function verifyTursoConnection(
           { type: 'close' }
         ]
       }),
-      signal: controller.signal
+      signal: controller.signal,
+      forcePqc: isForcePqcEnabled(env as Partial<Env>),
+      maxBytes: 1_048_576
     });
 
     if (res.status === 401) {

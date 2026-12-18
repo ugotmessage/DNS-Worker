@@ -1,0 +1,11 @@
+{
+  "logged_dns_requests_before_restart": 8,
+  "active_checks_after_recreate": 22,
+  "persistent_session_and_signing_key_after_recreate": true,
+  "revoked_ap_checks": 1,
+  "unbound_ap_checks": 1,
+  "revoked_session_checks": 1,
+  "logged_dns_requests_after_recreate": 12,
+  "database_error_status": 503,
+  "pass": true
+}

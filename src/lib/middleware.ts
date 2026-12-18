@@ -227,20 +227,11 @@ export async function getCurrentUser(request: Request, env: Env, ctx?: Execution
       secret
     );
     if (payload && !payload.purpose) {
-      // Check 10-second micro-cache to collapse parallel dashboard requests into 1 D1 read
-      const cached = authUserMemoryCache.get(payload.sessionId);
-      if (cached && cached.expiresAt > Date.now()) {
-        const activity = sessionActivityMemory.get(payload.sessionId);
-        if (activity) {
-          activity.lastObserved = Math.floor(Date.now() / 1000);
-        }
-        return cached.user;
-      }
-
+      // Never reuse positive authorization: revocation and role changes are immediate.
       // Validate session & user in database via single atomic JOIN query (halves D1 reads)
       const sessionModel = new SessionModel(env.DB);
       const session = await sessionModel.getSessionWithUser(payload.sessionId);
-      if (!session) {
+      if (!session || session.user_id !== payload.userId || !["admin", "user"].includes(session.role)) {
         authUserMemoryCache.delete(payload.sessionId);
         sessionActivityMemory.delete(payload.sessionId);
         return null;
@@ -280,7 +271,7 @@ export async function getCurrentUser(request: Request, env: Env, ctx?: Execution
       }
 
       if (session.is_paused) {
-        const pausedUser: User = { id: payload.userId, username: session.username || "", role: (session.role || payload.role) as any, isPaused: true, sessionId: payload.sessionId };
+        const pausedUser: User = { id: payload.userId, username: session.username || "", role: session.role as "admin" | "user", isPaused: true, sessionId: payload.sessionId };
         return pausedUser;
       }
 
@@ -310,18 +301,7 @@ export async function getCurrentUser(request: Request, env: Env, ctx?: Execution
         lastWriteAttempt: newWriteAttempt
       });
 
-      const validatedUser: User = { id: payload.userId, username: session.username || "", role: (session.role || payload.role) as any, sessionId: payload.sessionId };
-
-      // Micro-cache user authentication (default 30 seconds, configurable via AUTH_CACHE_TTL_SEC)
-      const cacheTtlSec = parseInt(String(env.AUTH_CACHE_TTL_SEC || "30"), 10) || 30;
-      if (authUserMemoryCache.size > 100) {
-        const oldestKey = authUserMemoryCache.keys().next().value;
-        if (oldestKey) authUserMemoryCache.delete(oldestKey);
-      }
-      authUserMemoryCache.set(payload.sessionId, {
-        user: validatedUser,
-        expiresAt: Date.now() + cacheTtlSec * 1000
-      });
+      const validatedUser: User = { id: payload.userId, username: session.username || "", role: session.role as "admin" | "user", sessionId: payload.sessionId };
 
       return validatedUser;
     }

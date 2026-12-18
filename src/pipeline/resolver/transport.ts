@@ -6,7 +6,7 @@ import { supportsOutboundQuic, supportsOutboundHttp3, isForcePqcEnabled } from "
 import { getAppUserAgent } from "../../constants/version";
 import { DEFAULT_FAIL_OPEN_UPSTREAM } from "../../constants/presets";
 import { Env, ResolutionResult } from "../../types";
-import { isSafeUrlWithDnsCheck } from "../../utils/validator";
+import { isSafeUrl, isSafeUrlWithDnsCheck } from "../../utils/validator";
 import { UpstreamHttpError, UpstreamTransportResult } from "./types";
 
 /**
@@ -303,7 +303,12 @@ export async function fetchFromUpstream(
 ): Promise<UpstreamTransportResult> {
   const { effectiveUrl, diagMethod, diagTarget } = endpoint;
   const strictPqc = forcePqc ?? isForcePqcEnabled();
-  if (!(await isSafeUrlWithDnsCheck(effectiveUrl))) {
+  // Native H2/H3 pools validate all resolved addresses at each new connection
+  // and use only those addresses. Reusing an established connection cannot rebind
+  // its peer. Keep static URL/IP checks on EVERY request and retain pre-resolution
+  // for transports without that connection-level guarantee (including edge fetch).
+  const hasGuardedPool = /^https?:\/\//.test(effectiveUrl) && isHttp2Supported();
+  if (!(hasGuardedPool ? isSafeUrl(effectiveUrl) : await isSafeUrlWithDnsCheck(effectiveUrl))) {
     throw new Error("Blocked unsafe upstream URL");
   }
   if (

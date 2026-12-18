@@ -1,0 +1,36 @@
+name: Install pinned Trivy
+description: Download Trivy v0.77.0 from the official GitHub release and verify SHA-256. Does not use Docker or docker.sock.
+runs:
+  using: composite
+  steps:
+    - name: Download and verify Trivy
+      shell: bash
+      run: |
+        set -euo pipefail
+        case "$(uname -m)" in
+          x86_64)
+            ARCHIVE="trivy_0.77.0_Linux-64bit.tar.gz"
+            EXPECTED="c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
+            ;;
+          aarch64|arm64)
+            ARCHIVE="trivy_0.77.0_Linux-ARM64.tar.gz"
+            EXPECTED="fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595"
+            ;;
+          *)
+            echo "::error::Unsupported architecture for pinned Trivy install: $(uname -m)"
+            exit 1
+            ;;
+        esac
+        DEST="${RUNNER_TEMP}/trivy-bin"
+        mkdir -p "${DEST}"
+        curl --fail --silent --show-error --location \
+          --output "${RUNNER_TEMP}/${ARCHIVE}" \
+          "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/${ARCHIVE}"
+        ACTUAL="$(sha256sum "${RUNNER_TEMP}/${ARCHIVE}" | awk '{print $1}')"
+        if [ "${ACTUAL}" != "${EXPECTED}" ]; then
+          echo "::error::Trivy archive checksum mismatch"
+          exit 1
+        fi
+        tar -xzf "${RUNNER_TEMP}/${ARCHIVE}" -C "${DEST}" trivy
+        echo "${DEST}" >> "${GITHUB_PATH}"
+        "${DEST}/trivy" --version

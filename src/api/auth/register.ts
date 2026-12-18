@@ -1,3 +1,4 @@
+import { isAccessBootstrapOwner } from '../../lib/cloudflareAccess';
 import { Env } from "../../types";
 import {
   generateId,
@@ -57,7 +58,7 @@ export async function handleAuthRegisterRequest(request: Request, env: Env): Pro
   ]);
 
   // 停用注册拦截：如果库中已有用户且管理员停用了自主注册，禁止注册
-  if (!isDbEmpty && registrationEnabled === 'false') {
+  if ((isDbEmpty && !isAccessBootstrapOwner(request, env)) || (!isDbEmpty && registrationEnabled !== 'true')) {
     return new Response("registration_disabled", { status: 403 });
   }
 
@@ -165,7 +166,7 @@ export async function handleAuthRegisterRequest(request: Request, env: Env): Pro
       },
       isDbEmpty ? 0 : maxUsers
     );
-    if (createStatus === "admin_exists") {
+    if (createStatus === "admin_exists" || createStatus === "registration_disabled") {
       if (inviteConsumed) await inviteCodeModel.refundOne(normalizedInviteCode);
       return new Response("registration_disabled", { status: 403 });
     }

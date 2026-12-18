@@ -1,0 +1,2 @@
+{"legacy_get_post": "PASS", "log_writes_observed": true, "integrity": "ok", "negative_routes": {"gray_admin": 404, "gray_ui": 404, "admin_without_access": 403, "direct_ip": 404, "admin_doh": 404}, "credential_printed": false}
+healthy uid=10001:10001 readonly=true capdrop=["ALL"] restarts=0

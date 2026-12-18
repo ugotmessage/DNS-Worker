@@ -11,47 +11,72 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   publish_alpha:
     name: Build and Publish Alpha to npm
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: release
+    permissions:
+      contents: read
+      checks: read
+      actions: read
     steps:
+      - name: Refuse unreviewed sync or unexpected refs
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "${REF}" != "refs/heads/main" ]; then
+            echo "::error::Alpha npm publish is allowed only from refs/heads/main."
+            exit 1
+          fi
+
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - name: Require successful security checks for this exact SHA
+        uses: ./.github/actions/release-security-gate
         with:
-          node-version: 'lts/*'
-          registry-url: 'https://registry.npmjs.org'
+          github-token: ${{ github.token }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "lts/*"
+          registry-url: "https://registry.npmjs.org"
 
       - name: Install dependencies
         run: |
-          npm install
-          npm run ui:install
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm --prefix web ci --ignore-scripts --legacy-peer-deps
 
       - name: Determine and sync alpha package version
         run: |
-          # Extract base semver (e.g. 1.1.1 from 1.1.1 or 1.1.1-alpha)
-          BASE_VER=$(node -p "require('./package.json').version.split('-')[0]")
-          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          set -euo pipefail
+          BASE_VER="$(node -p "require('./package.json').version.split('-')[0]")"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
           ALPHA_VER="${BASE_VER}-alpha.${SHORT_SHA}"
 
-          echo "Syncing package.json version to alpha: $ALPHA_VER"
-          npm version "$ALPHA_VER" --no-git-tag-version --allow-same-version
+          if [[ ! "${ALPHA_VER}" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9a-f]+$ ]]; then
+            echo "::error::Invalid alpha version"
+            exit 1
+          fi
 
-          echo "ALPHA_VERSION=$ALPHA_VER" >> $GITHUB_ENV
+          echo "Syncing package.json version to alpha"
+          npm version "${ALPHA_VER}" --no-git-tag-version --allow-same-version
+          echo "ALPHA_VERSION=${ALPHA_VER}" >> "${GITHUB_ENV}"
 
       - name: Build Web Dashboard and Serverfull bundle
         run: npm run build:serverfull
 
       - name: Publish alpha package to npm
-        run: |
-          npm publish --access public --tag alpha
+        run: npm publish --access public --tag alpha
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
