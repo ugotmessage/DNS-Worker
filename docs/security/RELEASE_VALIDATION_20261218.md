@@ -126,3 +126,27 @@ outages is made.
 All published probes use synthetic questions. No real AP token, signing secret,
 Cloudflare JWT, endpoint-specific upstream identifier or private query record is
 included in the evidence.
+
+## Follow-up: Access Point card origin fix (2026-12-18)
+
+The Access Point management card still called `getDisplayOrigin` and therefore
+showed/copied the administration origin, even though the main setup/download flow
+already used `getDohOrigin`. The card now uses the public-origin helper as well.
+A rendered synthetic Access Point and generated Apple profile both verified the
+public endpoint and absence of the management endpoint. Frontend typecheck/build
+passed. No real credentials were used in those checks.
+
+This small frontend fix was deployed on both edges without restarting DNS. A
+versioned static namespace is protected by the same Access auth_request; backend
+HTML keeps its runtime config/CSP nonce and rewrites its main entry asset to the
+new build. Both edge configuration hashes and entry-asset hashes match; unauthenticated
+asset access returns 403. The active main asset is `index-CThu3zFz.js`, SHA-256
+`7459ac8aa7481b1fa7384ce608ec9194a24307d79d60056506703fefda5c42f6`.
+
+The temporary namespace is `/dns-public-ui-ap-origin-20261218/`. Remove its alias
+and HTML sub_filter rules when the next backend image includes this frontend fix,
+so future asset hashes are served by that image. The earlier deployment statement
+that every frontend origin path was fixed was incomplete; this follow-up corrects it.
+The verification browser required Access login, so a real authenticated visual
+check is not claimed. Users should reload the existing management page to load the
+new asset; existing working DNS profiles and tokens remain unchanged.
