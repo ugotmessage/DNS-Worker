@@ -1,3 +1,7 @@
+# Current deployment update (2026-12-18)
+
+The integrated runtime is now deployed after exact-commit checks and actual target-host validation. Both rebuilt image scans passed; previous Debian blockers below are historical. See [current deployment and raw evidence](RELEASE_VALIDATION_20261218.md). Main remains unmerged.
+
 # PR #2 安全強化與隔離驗證
 
 隔離主機實測：2026-12-16；GitHub 乾淨環境複驗：2026-12-17。分支：`feat/hybrid-doh-hardening`。**保留 Draft，不合併 main、不更新正式服務。** 使用者確認尚未建立 Cloudflare Access，要求先完成隔離驗證；真實租戶與裝置端驗收因此另列。

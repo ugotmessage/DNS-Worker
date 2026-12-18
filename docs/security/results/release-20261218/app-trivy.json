@@ -1,0 +1,1264 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ReportID": "01a2873f-6ae7-704e-b411-c27b2c3d6e21",
+  "CreatedAt": "2026-12-18T11:43:30.023021+08:00",
+  "ArtifactID": "sha256:fb3fcdff4d01d4b4c209dad1c976588ca273aa555cdd1b97b112ce4ca2beadeb",
+  "ArtifactName": "work/dns-release-tasks/images-evidence/remote-app-fixed-20261218.tar",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "Size": 135415808,
+    "OS": {
+      "Family": "alpine",
+      "Name": "3.24.4"
+    },
+    "ImageID": "sha256:231862f503bd4131e9bbd919e4c0ceb7b2bd4a93e44136878d0d2e2f7cb8ffab",
+    "DiffIDs": [
+      "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064",
+      "sha256:edf22e8e9b6e6033b1a241fccd63646abaddacf960171f0f6e13bafe0a7019d8",
+      "sha256:241a349a2b89477e7a2b83d34f9baf0cb45e37dc90387d35f53063527656a9f7",
+      "sha256:bced4c71eac054ac6275b17d872030e5fb6005cc299dbfeac8820aee776c1d0b",
+      "sha256:e44f69e5c9e2ac5437a246612417e41ceef1b1ddf7da53f35860f7822513d015",
+      "sha256:8cdc60688e1b23143bc5ff120fa56044504cbca915431209263ddab634d050e4",
+      "sha256:d9d226b560fe7903d25ee5d256dc58df79c48a59fd5c822f2850f95b0d9b90ca",
+      "sha256:04530f698d46bada541b0c2d9c58e211ed4ac9da7a9d541118f3b59928564c10",
+      "sha256:aa39fe7fc664701d09b03a6e565ca5ccaf911c369eae5de99dfa5fc864c4c0b5",
+      "sha256:157fe862f87b33e9cdc4fdba2758b0ee4b53cf0c4224003f694f65f54e63cb0e",
+      "sha256:ffdf8cfddaf7224d969e3e369426cb1239f7b973fc92842887196d4516995a15",
+      "sha256:cc8809d4c62a378aef785c4341962ecf68b3ab2bd0784ccfdebb9784487a97d4",
+      "sha256:43c38b84face34c9baf35801f2116b2c163533c2b174f61b9c625b7f2680432e",
+      "sha256:f06ed3b75006e94dbfb23b83ce4cd91d5931bcc0a5c65833eb99ecfb282af87c",
+      "sha256:df416890ffd9fc361d362769aa099a39b911c605d7f9c8ddc382713f7dc20cce",
+      "sha256:59e5129a436139040d59ae6d683b1c1c9a75baca1e445aee3209f42a24971ea8",
+      "sha256:d31f64a64830a03761e3b8030195f098bfd30a53701ea8ee57ba1fa74aa7d7df",
+      "sha256:00b1fc460ee5c19bbd16d92aa80919698fc5b48ebf6874015da0f42f3321e6f2",
+      "sha256:77c65c77c0676c477418a24d1f22352ad5b54edd03116eb021e26914af95d046"
+    ],
+    "RepoTags": [
+      "dns-worker-release-app:20261218"
+    ],
+    "Reference": "dns-worker-release-app:20261218",
+    "ImageConfig": {
+      "architecture": "amd64",
+      "container": "f8ece8eb24328a0bf7da3b24dd6ce73460db448e1e115992dc6abb79e752d82c",
+      "created": "2026-12-18T03:42:36.350198799Z",
+      "history": [
+        {
+          "created": "2026-11-05T18:00:28.583714131Z",
+          "created_by": "ADD alpine-minirootfs-3.24.4-x86_64.tar.gz / # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-11-05T18:00:28.583714131Z",
+          "created_by": "CMD [\"/bin/sh\"]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-19T08:49:32.103107431Z",
+          "created_by": "ARG BUN_RUNTIME_TRANSPILER_CACHE_PATH=0",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-19T08:49:32.103107431Z",
+          "created_by": "ENV BUN_RUNTIME_TRANSPILER_CACHE_PATH=0",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-19T08:49:32.103107431Z",
+          "created_by": "ARG BUN_INSTALL_BIN=/usr/local/bin",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-19T08:49:32.103107431Z",
+          "created_by": "ENV BUN_INSTALL_BIN=/usr/local/bin",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-19T08:49:32.103107431Z",
+          "created_by": "COPY /usr/local/bin/bun /usr/local/bin/ # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-11-19T08:49:32.111238821Z",
+          "created_by": "COPY docker-entrypoint.sh /usr/local/bin/ # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-11-19T08:49:32.153839099Z",
+          "created_by": "RUN |2 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 BUN_INSTALL_BIN=/usr/local/bin /bin/sh -c mkdir -p /usr/local/bun-node-fallback-bin \u0026\u0026 ln -s /usr/local/bin/bun /usr/local/bun-node-fallback-bin/node # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-11-19T08:49:32.153839099Z",
+          "created_by": "ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-19T08:49:32.755560957Z",
+          "created_by": "RUN |2 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 BUN_INSTALL_BIN=/usr/local/bin /bin/sh -c addgroup -g 1000 bun     \u0026\u0026 adduser -u 1000 -G bun -s /bin/sh -D bun     \u0026\u0026 ln -s /usr/local/bin/bun /usr/local/bin/bunx     \u0026\u0026 apk add libgcc libstdc++     \u0026\u0026 which bun     \u0026\u0026 which bunx     \u0026\u0026 bun --version # buildkit",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-11-19T08:49:32.769533733Z",
+          "created_by": "WORKDIR /home/bun/app",
+          "comment": "buildkit.dockerfile.v0"
+        },
+        {
+          "created": "2026-11-19T08:49:32.769533733Z",
+          "created_by": "ENTRYPOINT [\"/usr/local/bin/docker-entrypoint.sh\"]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-11-19T08:49:32.769533733Z",
+          "created_by": "CMD [\"/usr/local/bin/bun\"]",
+          "comment": "buildkit.dockerfile.v0",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-18T03:34:15.814013701Z",
+          "created_by": "/bin/sh -c #(nop)  LABEL maintainer=Hugo Koo \u003chokdung@outlook.com\u003e org.opencontainers.image.title=DNS Worker org.opencontainers.image.description=Privacy-first DNS \u0026 DoH Resolver with modern Web Dashboard, powered by Bun 1.4.5 org.opencontainers.image.url=https://github.com/Oppidi/DNS-Worker org.opencontainers.image.source=https://github.com/Oppidi/DNS-Worker org.opencontainers.image.licenses=AGPL-3.0-or-later",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-18T03:34:51.453096545Z",
+          "created_by": "/bin/sh -c #(nop) WORKDIR /app"
+        },
+        {
+          "created": "2026-12-18T03:36:14.197785081Z",
+          "created_by": "/bin/sh -c apk upgrade --no-cache \u0026\u0026     apk add --no-cache ca-certificates \u0026\u0026     printf '%s\\n' 'dns-worker:x:10001:10001:DNS Worker:/tmp:/sbin/nologin' \u003e\u003e /etc/passwd \u0026\u0026     printf '%s\\n' 'dns-worker:x:10001:' \u003e\u003e /etc/group"
+        },
+        {
+          "created": "2026-12-18T03:36:38.452585771Z",
+          "created_by": "/bin/sh -c #(nop)  ENV NODE_ENV=production HOME=/tmp XDG_CONFIG_HOME=/tmp/.config XDG_DATA_HOME=/tmp/.local/share DNS_WORKER_CONTAINER=true SERVERFULL_HOST=0.0.0.0 SERVERFULL_HTTP_PORT=10080 SERVERFULL_HTTPS_PORT=10443 SERVERFULL_UDP_PORT=53 SERVERFULL_DOT_PORT=853 SERVERFULL_DISABLE_HTTPS=true SERVERFULL_DISABLE_UDP=true SERVERFULL_DISABLE_TCP=true SERVERFULL_DISABLE_DOT=true SERVERFULL_ECH_ENABLED=false SERVERFULL_DB_PATH=/var/lib/dns-worker/dns_worker.sqlite DATABASE_SERVICE=File",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-18T03:37:43.695000357Z",
+          "created_by": "/bin/sh -c mkdir -p /var/lib/dns-worker /etc/dns-worker /opt/dns-worker-security /tmp \u0026\u0026     chown 10001:10001 /var/lib/dns-worker \u0026\u0026     chmod 700 /var/lib/dns-worker \u0026\u0026     chmod 755 /etc/dns-worker \u0026\u0026     chmod 1777 /tmp"
+        },
+        {
+          "created": "2026-12-18T03:38:03.105218962Z",
+          "created_by": "/bin/sh -c #(nop) COPY dir:0974b3217b0f6eb7f3d90f8b877e59e054543bd5120dfbf63e315eed3d7ad665 in ./dist "
+        },
+        {
+          "created": "2026-12-18T03:38:30.582196616Z",
+          "created_by": "/bin/sh -c #(nop) COPY dir:56911c9d87d703c092c965fc0fe93cb92c855f695ae3a10e9940a578ec346980 in ./static "
+        },
+        {
+          "created": "2026-12-18T03:38:49.069691533Z",
+          "created_by": "/bin/sh -c #(nop) COPY dir:1cc9735085f95674def2ee0abb77a5252251fda1ff1088cdbb0327d7a82e2884 in ./migrations "
+        },
+        {
+          "created": "2026-12-18T03:39:07.013772398Z",
+          "created_by": "/bin/sh -c #(nop) COPY file:c8add5aa008ea5c0f1846d88f35a21f328ab25c6e86c4be27f17a636f5bffb13 in ./package.json "
+        },
+        {
+          "created": "2026-12-18T03:39:26.291003882Z",
+          "created_by": "/bin/sh -c #(nop) COPY file:37a53c9fa07cb0200c3fbe2e465d3fcdd8b0d9bcfac96103ab382740bc6430b8 in ./.env.serverfull "
+        },
+        {
+          "created": "2026-12-18T03:39:41.490282353Z",
+          "created_by": "/bin/sh -c #(nop) COPY file:cd6f72bd890001417be1b4b318610a1995a476e157cf20c4ab33df5edd4fb49c in /opt/dns-worker-security/app-entrypoint.sh "
+        },
+        {
+          "created": "2026-12-18T03:39:59.845519802Z",
+          "created_by": "/bin/sh -c #(nop) COPY file:14220a4027709a69b4beb1c7b851dcdd01487b71dd972845532133b94d93a0e0 in /opt/dns-worker-security/app-preflight.mjs "
+        },
+        {
+          "created": "2026-12-18T03:40:23.722189648Z",
+          "created_by": "/bin/sh -c #(nop) COPY file:8b9ae0fbe18127951049550990b90c137a310bbb6d660da9d1e3bb039c9f7b28 in /opt/dns-worker-security/app-healthcheck.mjs "
+        },
+        {
+          "created": "2026-12-18T03:40:36.07702187Z",
+          "created_by": "/bin/sh -c #(nop) COPY file:244fb0bd1ff34e91b3a1fbba8c4f8b9b3b930ca5a1f1fa632792fe783d6d053b in /opt/dns-worker-security/container-checks.mjs "
+        },
+        {
+          "created": "2026-12-18T03:41:08.198045633Z",
+          "created_by": "/bin/sh -c chmod 0555 /opt/dns-worker-security/app-entrypoint.sh /opt/dns-worker-security/app-preflight.mjs /opt/dns-worker-security/app-healthcheck.mjs \u0026\u0026     chmod 0444 /opt/dns-worker-security/container-checks.mjs"
+        },
+        {
+          "created": "2026-12-18T03:41:23.763883876Z",
+          "created_by": "/bin/sh -c #(nop)  EXPOSE 10080/tcp",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-18T03:41:40.252116735Z",
+          "created_by": "/bin/sh -c #(nop)  VOLUME [/var/lib/dns-worker /etc/dns-worker]",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-18T03:41:57.244713381Z",
+          "created_by": "/bin/sh -c #(nop)  HEALTHCHECK \u0026{[\"CMD\" \"bun\" \"/opt/dns-worker-security/app-healthcheck.mjs\"] \"30s\" \"5s\" \"20s\" \"0s\" '\\x03'}",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-18T03:42:13.32926914Z",
+          "created_by": "/bin/sh -c #(nop)  USER 10001:10001",
+          "empty_layer": true
+        },
+        {
+          "created": "2026-12-18T03:42:36.350198799Z",
+          "created_by": "/bin/sh -c #(nop)  ENTRYPOINT [\"/opt/dns-worker-security/app-entrypoint.sh\"]",
+          "empty_layer": true
+        }
+      ],
+      "os": "linux",
+      "rootfs": {
+        "type": "layers",
+        "diff_ids": [
+          "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064",
+          "sha256:edf22e8e9b6e6033b1a241fccd63646abaddacf960171f0f6e13bafe0a7019d8",
+          "sha256:241a349a2b89477e7a2b83d34f9baf0cb45e37dc90387d35f53063527656a9f7",
+          "sha256:bced4c71eac054ac6275b17d872030e5fb6005cc299dbfeac8820aee776c1d0b",
+          "sha256:e44f69e5c9e2ac5437a246612417e41ceef1b1ddf7da53f35860f7822513d015",
+          "sha256:8cdc60688e1b23143bc5ff120fa56044504cbca915431209263ddab634d050e4",
+          "sha256:d9d226b560fe7903d25ee5d256dc58df79c48a59fd5c822f2850f95b0d9b90ca",
+          "sha256:04530f698d46bada541b0c2d9c58e211ed4ac9da7a9d541118f3b59928564c10",
+          "sha256:aa39fe7fc664701d09b03a6e565ca5ccaf911c369eae5de99dfa5fc864c4c0b5",
+          "sha256:157fe862f87b33e9cdc4fdba2758b0ee4b53cf0c4224003f694f65f54e63cb0e",
+          "sha256:ffdf8cfddaf7224d969e3e369426cb1239f7b973fc92842887196d4516995a15",
+          "sha256:cc8809d4c62a378aef785c4341962ecf68b3ab2bd0784ccfdebb9784487a97d4",
+          "sha256:43c38b84face34c9baf35801f2116b2c163533c2b174f61b9c625b7f2680432e",
+          "sha256:f06ed3b75006e94dbfb23b83ce4cd91d5931bcc0a5c65833eb99ecfb282af87c",
+          "sha256:df416890ffd9fc361d362769aa099a39b911c605d7f9c8ddc382713f7dc20cce",
+          "sha256:59e5129a436139040d59ae6d683b1c1c9a75baca1e445aee3209f42a24971ea8",
+          "sha256:d31f64a64830a03761e3b8030195f098bfd30a53701ea8ee57ba1fa74aa7d7df",
+          "sha256:00b1fc460ee5c19bbd16d92aa80919698fc5b48ebf6874015da0f42f3321e6f2",
+          "sha256:77c65c77c0676c477418a24d1f22352ad5b54edd03116eb021e26914af95d046"
+        ]
+      },
+      "config": {
+        "Healthcheck": {
+          "Test": [
+            "CMD",
+            "bun",
+            "/opt/dns-worker-security/app-healthcheck.mjs"
+          ],
+          "Interval": 30000000000,
+          "Timeout": 5000000000,
+          "StartPeriod": 20000000000,
+          "Retries": 3
+        },
+        "Entrypoint": [
+          "/opt/dns-worker-security/app-entrypoint.sh"
+        ],
+        "Env": [
+          "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin",
+          "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0",
+          "BUN_INSTALL_BIN=/usr/local/bin",
+          "NODE_ENV=production",
+          "HOME=/tmp",
+          "XDG_CONFIG_HOME=/tmp/.config",
+          "XDG_DATA_HOME=/tmp/.local/share",
+          "DNS_WORKER_CONTAINER=true",
+          "SERVERFULL_HOST=0.0.0.0",
+          "SERVERFULL_HTTP_PORT=10080",
+          "SERVERFULL_HTTPS_PORT=10443",
+          "SERVERFULL_UDP_PORT=53",
+          "SERVERFULL_DOT_PORT=853",
+          "SERVERFULL_DISABLE_HTTPS=true",
+          "SERVERFULL_DISABLE_UDP=true",
+          "SERVERFULL_DISABLE_TCP=true",
+          "SERVERFULL_DISABLE_DOT=true",
+          "SERVERFULL_ECH_ENABLED=false",
+          "SERVERFULL_DB_PATH=/var/lib/dns-worker/dns_worker.sqlite",
+          "DATABASE_SERVICE=File"
+        ],
+        "Image": "sha256:84d06d56ae9f37fccdbe26d724e3ef74c829a2fe3d33ec27e48bbd6cd9ef6ada",
+        "Labels": {
+          "maintainer": "Hugo Koo \u003chokdung@outlook.com\u003e",
+          "org.opencontainers.image.created": "2026-11-19T08:49:25.765Z",
+          "org.opencontainers.image.description": "Privacy-first DNS \u0026 DoH Resolver with modern Web Dashboard, powered by Bun 1.4.5",
+          "org.opencontainers.image.licenses": "AGPL-3.0-or-later",
+          "org.opencontainers.image.revision": "a7733435cf40429e3b35c36072769df2052b80f1",
+          "org.opencontainers.image.source": "https://github.com/Oppidi/DNS-Worker",
+          "org.opencontainers.image.title": "DNS Worker",
+          "org.opencontainers.image.url": "https://github.com/Oppidi/DNS-Worker",
+          "org.opencontainers.image.version": "1.4.5-alpine"
+        },
+        "User": "10001:10001",
+        "Volumes": {
+          "/etc/dns-worker": {},
+          "/var/lib/dns-worker": {}
+        },
+        "WorkingDir": "/app",
+        "ExposedPorts": {
+          "10080/tcp": {}
+        }
+      }
+    },
+    "Layers": [
+      {
+        "Size": 8713728,
+        "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+      },
+      {
+        "Size": 100991488,
+        "DiffID": "sha256:edf22e8e9b6e6033b1a241fccd63646abaddacf960171f0f6e13bafe0a7019d8"
+      },
+      {
+        "Size": 3584,
+        "DiffID": "sha256:241a349a2b89477e7a2b83d34f9baf0cb45e37dc90387d35f53063527656a9f7"
+      },
+      {
+        "Size": 3072,
+        "DiffID": "sha256:bced4c71eac054ac6275b17d872030e5fb6005cc299dbfeac8820aee776c1d0b"
+      },
+      {
+        "Size": 6071296,
+        "DiffID": "sha256:e44f69e5c9e2ac5437a246612417e41ceef1b1ddf7da53f35860f7822513d015"
+      },
+      {
+        "Size": 2560,
+        "DiffID": "sha256:8cdc60688e1b23143bc5ff120fa56044504cbca915431209263ddab634d050e4"
+      },
+      {
+        "Size": 1536,
+        "DiffID": "sha256:d9d226b560fe7903d25ee5d256dc58df79c48a59fd5c822f2850f95b0d9b90ca"
+      },
+      {
+        "Size": 8103424,
+        "DiffID": "sha256:04530f698d46bada541b0c2d9c58e211ed4ac9da7a9d541118f3b59928564c10"
+      },
+      {
+        "Size": 5120,
+        "DiffID": "sha256:aa39fe7fc664701d09b03a6e565ca5ccaf911c369eae5de99dfa5fc864c4c0b5"
+      },
+      {
+        "Size": 4060160,
+        "DiffID": "sha256:157fe862f87b33e9cdc4fdba2758b0ee4b53cf0c4224003f694f65f54e63cb0e"
+      },
+      {
+        "Size": 7248896,
+        "DiffID": "sha256:ffdf8cfddaf7224d969e3e369426cb1239f7b973fc92842887196d4516995a15"
+      },
+      {
+        "Size": 142848,
+        "DiffID": "sha256:cc8809d4c62a378aef785c4341962ecf68b3ab2bd0784ccfdebb9784487a97d4"
+      },
+      {
+        "Size": 7168,
+        "DiffID": "sha256:43c38b84face34c9baf35801f2116b2c163533c2b174f61b9c625b7f2680432e"
+      },
+      {
+        "Size": 19968,
+        "DiffID": "sha256:f06ed3b75006e94dbfb23b83ce4cd91d5931bcc0a5c65833eb99ecfb282af87c"
+      },
+      {
+        "Size": 3584,
+        "DiffID": "sha256:df416890ffd9fc361d362769aa099a39b911c605d7f9c8ddc382713f7dc20cce"
+      },
+      {
+        "Size": 3584,
+        "DiffID": "sha256:59e5129a436139040d59ae6d683b1c1c9a75baca1e445aee3209f42a24971ea8"
+      },
+      {
+        "Size": 4608,
+        "DiffID": "sha256:d31f64a64830a03761e3b8030195f098bfd30a53701ea8ee57ba1fa74aa7d7df"
+      },
+      {
+        "Size": 11776,
+        "DiffID": "sha256:00b1fc460ee5c19bbd16d92aa80919698fc5b48ebf6874015da0f42f3321e6f2"
+      },
+      {
+        "Size": 17408,
+        "DiffID": "sha256:77c65c77c0676c477418a24d1f22352ad5b54edd03116eb021e26914af95d046"
+      }
+    ]
+  },
+  "Results": [
+    {
+      "Target": "work/dns-release-tasks/images-evidence/remote-app-fixed-20261218.tar (alpine 3.24.4)",
+      "Class": "os-pkgs",
+      "Type": "alpine",
+      "Packages": [
+        {
+          "ID": "alpine-baselayout@3.7.2-r1",
+          "Name": "alpine-baselayout",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/alpine-baselayout@3.7.2-r1?arch=x86_64\u0026distro=3.24.4",
+            "UID": "eb1da3b0c9cbf2e8"
+          },
+          "Version": "3.7.2-r1",
+          "Arch": "x86_64",
+          "SrcName": "alpine-baselayout",
+          "SrcVersion": "3.7.2-r1",
+          "Licenses": [
+            "GPL-2.0-only"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "DependsOn": [
+            "alpine-baselayout-data@3.7.2-r1",
+            "busybox-binsh@1.37.0-r35"
+          ],
+          "Layer": {
+            "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+          },
+          "Digest": "sha1:f0fcfdc2f4da058af6473bc45c4eab62916225b2",
+          "Digests": [
+            {
+              "Digest": "sha1:f0fcfdc2f4da058af6473bc45c4eab62916225b2",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "etc/motd",
+            "etc/crontabs/root",
+            "etc/modprobe.d/aliases.conf",
+            "etc/modprobe.d/blacklist.conf",
+            "etc/modprobe.d/i386.conf",
+            "etc/profile.d/20locale.sh",
+            "etc/profile.d/README",
+            "etc/profile.d/color_prompt.sh.disabled",
+            "usr/lib/sysctl.d/00-alpine.conf",
+            "var/lock",
+            "var/run",
+            "var/spool/mail",
+            "var/spool/cron/crontabs"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "alpine-baselayout-data@3.7.2-r1",
+          "Name": "alpine-baselayout-data",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/alpine-baselayout-data@3.7.2-r1?arch=x86_64\u0026distro=3.24.4",
+            "UID": "fb2450c56a637ff3"
+          },
+          "Version": "3.7.2-r1",
+          "Arch": "x86_64",
+          "SrcName": "alpine-baselayout",
+          "SrcVersion": "3.7.2-r1",
+          "Licenses": [
+            "GPL-2.0-only"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "Layer": {
+            "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+          },
+          "Digest": "sha1:c6f9bded17d844b6f1b0bb5766d2c35c0d5c8508",
+          "Digests": [
+            {
+              "Digest": "sha1:c6f9bded17d844b6f1b0bb5766d2c35c0d5c8508",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "etc/fstab",
+            "etc/group",
+            "etc/hostname",
+            "etc/hosts",
+            "etc/inittab",
+            "etc/modules",
+            "etc/mtab",
+            "etc/nsswitch.conf",
+            "etc/passwd",
+            "etc/profile",
+            "etc/protocols",
+            "etc/services",
+            "etc/shadow",
+            "etc/shells",
+            "etc/sysctl.conf"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "alpine-keys@2.6-r0",
+          "Name": "alpine-keys",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/alpine-keys@2.6-r0?arch=x86_64\u0026distro=3.24.4",
+            "UID": "4dde5fd8f65f8353"
+          },
+          "Version": "2.6-r0",
+          "Arch": "x86_64",
+          "SrcName": "alpine-keys",
+          "SrcVersion": "2.6-r0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "Layer": {
+            "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+          },
+          "Digest": "sha1:d8d6b80e53c059a77e4915da78ba964f3ffea240",
+          "Digests": [
+            {
+              "Digest": "sha1:d8d6b80e53c059a77e4915da78ba964f3ffea240",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "etc/apk/keys/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub",
+            "etc/apk/keys/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub",
+            "etc/apk/keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5e69ca50.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-61666e3f.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616abc23.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616ac3bc.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub",
+            "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-66ba20fe.rsa.pub",
+            "usr/share/apk/keys/aarch64/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub",
+            "usr/share/apk/keys/aarch64/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+            "usr/share/apk/keys/armhf/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub",
+            "usr/share/apk/keys/armhf/alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub",
+            "usr/share/apk/keys/armv7/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub",
+            "usr/share/apk/keys/armv7/alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub",
+            "usr/share/apk/keys/loongarch64/alpine-devel@lists.alpinelinux.org-66ba20fe.rsa.pub",
+            "usr/share/apk/keys/mips64/alpine-devel@lists.alpinelinux.org-5e69ca50.rsa.pub",
+            "usr/share/apk/keys/ppc64le/alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub",
+            "usr/share/apk/keys/ppc64le/alpine-devel@lists.alpinelinux.org-616abc23.rsa.pub",
+            "usr/share/apk/keys/riscv64/alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub",
+            "usr/share/apk/keys/riscv64/alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub",
+            "usr/share/apk/keys/s390x/alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub",
+            "usr/share/apk/keys/s390x/alpine-devel@lists.alpinelinux.org-616ac3bc.rsa.pub",
+            "usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub",
+            "usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub",
+            "usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-61666e3f.rsa.pub",
+            "usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub",
+            "usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub",
+            "usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "alpine-release@3.24.4-r0",
+          "Name": "alpine-release",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/alpine-release@3.24.4-r0?arch=x86_64\u0026distro=3.24.4",
+            "UID": "aab301301aadb10d"
+          },
+          "Version": "3.24.4-r0",
+          "Arch": "x86_64",
+          "SrcName": "alpine-base",
+          "SrcVersion": "3.24.4-r0",
+          "Licenses": [
+            "MIT"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "DependsOn": [
+            "alpine-keys@2.6-r0"
+          ],
+          "Layer": {
+            "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+          },
+          "Digest": "sha1:87bf87b1072870b784437d26bbbb7ab4df851590",
+          "Digests": [
+            {
+              "Digest": "sha1:87bf87b1072870b784437d26bbbb7ab4df851590",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "etc/alpine-release",
+            "etc/issue",
+            "etc/os-release",
+            "etc/secfixes.d/alpine",
+            "usr/lib/os-release"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "apk-tools@3.0.12-r0",
+          "Name": "apk-tools",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/apk-tools@3.0.12-r0?arch=x86_64\u0026distro=3.24.4",
+            "UID": "abd7b84330ee08a5"
+          },
+          "Version": "3.0.12-r0",
+          "Arch": "x86_64",
+          "SrcName": "apk-tools",
+          "SrcVersion": "3.0.12-r0",
+          "Licenses": [
+            "GPL-2.0-only"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "DependsOn": [
+            "ca-certificates-bundle@20261020-r0",
+            "libapk@3.0.12-r0",
+            "libcrypto3@3.5.10-r0",
+            "musl@1.2.6-r3",
+            "zlib@1.4-r0"
+          ],
+          "Layer": {
+            "DiffID": "sha256:04530f698d46bada541b0c2d9c58e211ed4ac9da7a9d541118f3b59928564c10"
+          },
+          "Digest": "sha1:19409f67028224e3f047c320b115760f2ad916fe",
+          "Digests": [
+            {
+              "Digest": "sha1:19409f67028224e3f047c320b115760f2ad916fe",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "sbin/apk"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "busybox@1.37.0-r35",
+          "Name": "busybox",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/busybox@1.37.0-r35?arch=x86_64\u0026distro=3.24.4",
+            "UID": "8831679058c1c665"
+          },
+          "Version": "1.37.0-r35",
+          "Arch": "x86_64",
+          "SrcName": "busybox",
+          "SrcVersion": "1.37.0-r35",
+          "Licenses": [
+            "GPL-2.0-only"
+          ],
+          "Maintainer": "Sören Tempel \u003csoeren+alpine@soeren-tempel.net\u003e",
+          "DependsOn": [
+            "musl@1.2.6-r3"
+          ],
+          "Layer": {
+            "DiffID": "sha256:04530f698d46bada541b0c2d9c58e211ed4ac9da7a9d541118f3b59928564c10"
+          },
+          "Digest": "sha1:2a76ff5ecbac8122cad2cc6ddc36ed72610aee6b",
+          "Digests": [
+            {
+              "Digest": "sha1:2a76ff5ecbac8122cad2cc6ddc36ed72610aee6b",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "bin/busybox",
+            "etc/securetty",
+            "etc/busybox-paths.d/busybox",
+            "etc/logrotate.d/acpid",
+            "etc/network/if-up.d/dad",
+            "etc/udhcpc/udhcpc.conf",
+            "usr/share/udhcpc/default.script"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "busybox-binsh@1.37.0-r35",
+          "Name": "busybox-binsh",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/busybox-binsh@1.37.0-r35?arch=x86_64\u0026distro=3.24.4",
+            "UID": "d30a9f61986045f8"
+          },
+          "Version": "1.37.0-r35",
+          "Arch": "x86_64",
+          "SrcName": "busybox",
+          "SrcVersion": "1.37.0-r35",
+          "Licenses": [
+            "GPL-2.0-only"
+          ],
+          "Maintainer": "Sören Tempel \u003csoeren+alpine@soeren-tempel.net\u003e",
+          "DependsOn": [
+            "busybox@1.37.0-r35"
+          ],
+          "Layer": {
+            "DiffID": "sha256:04530f698d46bada541b0c2d9c58e211ed4ac9da7a9d541118f3b59928564c10"
+          },
+          "Digest": "sha1:598deadd29be55b0c61d88b0640daac2263a1759",
+          "Digests": [
+            {
+              "Digest": "sha1:598deadd29be55b0c61d88b0640daac2263a1759",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "bin/sh"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "ca-certificates@20261020-r0",
+          "Name": "ca-certificates",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/ca-certificates@20261020-r0?arch=x86_64\u0026distro=3.24.4",
+            "UID": "3ee32a2915c19108"
+          },
+          "Version": "20261020-r0",
+          "Arch": "x86_64",
+          "SrcName": "ca-certificates",
+          "SrcVersion": "20261020-r0",
+          "Licenses": [
+            "MPL-2.0",
+            "MIT"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "DependsOn": [
+            "busybox-binsh@1.37.0-r35",
+            "libcrypto3@3.5.10-r0",
+            "musl@1.2.6-r3"
+          ],
+          "Layer": {
+            "DiffID": "sha256:04530f698d46bada541b0c2d9c58e211ed4ac9da7a9d541118f3b59928564c10"
+          },
+          "Digest": "sha1:bb910099b0e7b8aaf6c91497986fdca3abb13d35",
+          "Digests": [
+            {
+              "Digest": "sha1:bb910099b0e7b8aaf6c91497986fdca3abb13d35",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "etc/ca-certificates.conf",
+            "etc/apk/protected_paths.d/ca-certificates.list",
+            "etc/ca-certificates/update.d/certhash",
+            "usr/bin/c_rehash",
+            "usr/sbin/update-ca-certificates",
+            "usr/share/ca-certificates/mozilla/ACCVRAIZ1.crt",
+            "usr/share/ca-certificates/mozilla/AC_RAIZ_FNMT-RCM.crt",
+            "usr/share/ca-certificates/mozilla/AC_RAIZ_FNMT-RCM_SERVIDORES_SEGUROS.crt",
+            "usr/share/ca-certificates/mozilla/ANF_Secure_Server_Root_CA.crt",
+            "usr/share/ca-certificates/mozilla/Actalis_Authentication_Root_CA.crt",
+            "usr/share/ca-certificates/mozilla/Amazon_Root_CA_1.crt",
+            "usr/share/ca-certificates/mozilla/Amazon_Root_CA_2.crt",
+            "usr/share/ca-certificates/mozilla/Amazon_Root_CA_3.crt",
+            "usr/share/ca-certificates/mozilla/Amazon_Root_CA_4.crt",
+            "usr/share/ca-certificates/mozilla/Atos_TrustedRoot_Root_CA_ECC_TLS_2021.crt",
+            "usr/share/ca-certificates/mozilla/Atos_TrustedRoot_Root_CA_RSA_TLS_2021.crt",
+            "usr/share/ca-certificates/mozilla/Autoridad_de_Certificacion_Firmaprofesional_CIF_A62634068.crt",
+            "usr/share/ca-certificates/mozilla/BJCA_Global_Root_CA1.crt",
+            "usr/share/ca-certificates/mozilla/BJCA_Global_Root_CA2.crt",
+            "usr/share/ca-certificates/mozilla/Buypass_Class_2_Root_CA.crt",
+            "usr/share/ca-certificates/mozilla/Buypass_Class_3_Root_CA.crt",
+            "usr/share/ca-certificates/mozilla/CA_Disig_Root_R2.crt",
+            "usr/share/ca-certificates/mozilla/CFCA_EV_ROOT.crt",
+            "usr/share/ca-certificates/mozilla/COMODO_ECC_Certification_Authority.crt",
+            "usr/share/ca-certificates/mozilla/COMODO_RSA_Certification_Authority.crt",
+            "usr/share/ca-certificates/mozilla/Certainly_Root_E1.crt",
+            "usr/share/ca-certificates/mozilla/Certainly_Root_R1.crt",
+            "usr/share/ca-certificates/mozilla/Certigna_Root_CA.crt",
+            "usr/share/ca-certificates/mozilla/Certum_EC-384_CA.crt",
+            "usr/share/ca-certificates/mozilla/Certum_Trusted_Network_CA.crt",
+            "usr/share/ca-certificates/mozilla/Certum_Trusted_Network_CA_2.crt",
+            "usr/share/ca-certificates/mozilla/Certum_Trusted_Root_CA.crt",
+            "usr/share/ca-certificates/mozilla/D-TRUST_BR_Root_CA_1_2020.crt",
+            "usr/share/ca-certificates/mozilla/D-TRUST_BR_Root_CA_2_2023.crt",
+            "usr/share/ca-certificates/mozilla/D-TRUST_EV_Root_CA_1_2020.crt",
+            "usr/share/ca-certificates/mozilla/D-TRUST_EV_Root_CA_2_2023.crt",
+            "usr/share/ca-certificates/mozilla/D-TRUST_Root_Class_3_CA_2_2009.crt",
+            "usr/share/ca-certificates/mozilla/D-TRUST_Root_Class_3_CA_2_EV_2009.crt",
+            "usr/share/ca-certificates/mozilla/DigiCert_Assured_ID_Root_G2.crt",
+            "usr/share/ca-certificates/mozilla/DigiCert_Assured_ID_Root_G3.crt",
+            "usr/share/ca-certificates/mozilla/DigiCert_Global_Root_G2.crt",
+            "usr/share/ca-certificates/mozilla/DigiCert_Global_Root_G3.crt",
+            "usr/share/ca-certificates/mozilla/DigiCert_TLS_ECC_P384_Root_G5.crt",
+            "usr/share/ca-certificates/mozilla/DigiCert_TLS_RSA4096_Root_G5.crt",
+            "usr/share/ca-certificates/mozilla/DigiCert_Trusted_Root_G4.crt",
+            "usr/share/ca-certificates/mozilla/GDCA_TrustAUTH_R5_ROOT.crt",
+            "usr/share/ca-certificates/mozilla/GTS_Root_R1.crt",
+            "usr/share/ca-certificates/mozilla/GTS_Root_R3.crt",
+            "usr/share/ca-certificates/mozilla/GTS_Root_R4.crt",
+            "usr/share/ca-certificates/mozilla/GlobalSign_ECC_Root_CA_-_R4.crt",
+            "usr/share/ca-certificates/mozilla/GlobalSign_ECC_Root_CA_-_R5.crt",
+            "usr/share/ca-certificates/mozilla/GlobalSign_Root_CA_-_R3.crt",
+            "usr/share/ca-certificates/mozilla/GlobalSign_Root_CA_-_R6.crt",
+            "usr/share/ca-certificates/mozilla/GlobalSign_Root_E46.crt",
+            "usr/share/ca-certificates/mozilla/GlobalSign_Root_R46.crt",
+            "usr/share/ca-certificates/mozilla/Go_Daddy_Root_Certificate_Authority_-_G2.crt",
+            "usr/share/ca-certificates/mozilla/HARICA_TLS_ECC_Root_CA_2021.crt",
+            "usr/share/ca-certificates/mozilla/HARICA_TLS_RSA_Root_CA_2021.crt",
+            "usr/share/ca-certificates/mozilla/Hellenic_Academic_and_Research_Institutions_ECC_RootCA_2015.crt",
+            "usr/share/ca-certificates/mozilla/Hellenic_Academic_and_Research_Institutions_RootCA_2015.crt",
+            "usr/share/ca-certificates/mozilla/HiPKI_Root_CA_-_G1.crt",
+            "usr/share/ca-certificates/mozilla/Hongkong_Post_Root_CA_3.crt",
+            "usr/share/ca-certificates/mozilla/ISRG_Root_X1.crt",
+            "usr/share/ca-certificates/mozilla/ISRG_Root_X2.crt",
+            "usr/share/ca-certificates/mozilla/IdenTrust_Commercial_Root_CA_1.crt",
+            "usr/share/ca-certificates/mozilla/IdenTrust_Public_Sector_Root_CA_1.crt",
+            "usr/share/ca-certificates/mozilla/Izenpe.com.crt",
+            "usr/share/ca-certificates/mozilla/Microsec_e-Szigno_Root_CA_2009.crt",
+            "usr/share/ca-certificates/mozilla/Microsoft_ECC_Root_Certificate_Authority_2017.crt",
+            "usr/share/ca-certificates/mozilla/Microsoft_RSA_Root_Certificate_Authority_2017.crt",
+            "usr/share/ca-certificates/mozilla/NAVER_Global_Root_Certification_Authority.crt",
+            "usr/share/ca-certificates/mozilla/NetLock_Arany_=Class_Gold=_Főtanúsítvány.crt",
+            "usr/share/ca-certificates/mozilla/OISTE_Server_Root_ECC_G1.crt",
+            "usr/share/ca-certificates/mozilla/OISTE_Server_Root_RSA_G1.crt",
+            "usr/share/ca-certificates/mozilla/OISTE_WISeKey_Global_Root_GB_CA.crt",
+            "usr/share/ca-certificates/mozilla/OISTE_WISeKey_Global_Root_GC_CA.crt",
+            "usr/share/ca-certificates/mozilla/QuoVadis_Root_CA_1_G3.crt",
+            "usr/share/ca-certificates/mozilla/QuoVadis_Root_CA_2_G3.crt",
+            "usr/share/ca-certificates/mozilla/QuoVadis_Root_CA_3_G3.crt",
+            "usr/share/ca-certificates/mozilla/SECOM_TLS_ECC_Root_CA_2024.crt",
+            "usr/share/ca-certificates/mozilla/SECOM_TLS_RSA_Root_CA_2024.crt",
+            "usr/share/ca-certificates/mozilla/SSL.com_EV_Root_Certification_Authority_ECC.crt",
+            "usr/share/ca-certificates/mozilla/SSL.com_EV_Root_Certification_Authority_RSA_R2.crt",
+            "usr/share/ca-certificates/mozilla/SSL.com_Root_Certification_Authority_ECC.crt",
+            "usr/share/ca-certificates/mozilla/SSL.com_Root_Certification_Authority_RSA.crt",
+            "usr/share/ca-certificates/mozilla/SSL.com_TLS_ECC_Root_CA_2022.crt",
+            "usr/share/ca-certificates/mozilla/SSL.com_TLS_RSA_Root_CA_2022.crt",
+            "usr/share/ca-certificates/mozilla/SZAFIR_ROOT_CA2.crt",
+            "usr/share/ca-certificates/mozilla/Sectigo_Public_Server_Authentication_Root_E46.crt",
+            "usr/share/ca-certificates/mozilla/Sectigo_Public_Server_Authentication_Root_R46.crt",
+            "usr/share/ca-certificates/mozilla/SecureSign_Root_CA14.crt",
+            "usr/share/ca-certificates/mozilla/SecureSign_Root_CA15.crt",
+            "usr/share/ca-certificates/mozilla/Security_Communication_ECC_RootCA1.crt",
+            "usr/share/ca-certificates/mozilla/Security_Communication_RootCA2.crt",
+            "usr/share/ca-certificates/mozilla/Starfield_Root_Certificate_Authority_-_G2.crt",
+            "usr/share/ca-certificates/mozilla/Starfield_Services_Root_Certificate_Authority_-_G2.crt",
+            "usr/share/ca-certificates/mozilla/SwissSign_RSA_TLS_Root_CA_2022_-_1.crt",
+            "usr/share/ca-certificates/mozilla/T-TeleSec_GlobalRoot_Class_2.crt",
+            "usr/share/ca-certificates/mozilla/T-TeleSec_GlobalRoot_Class_3.crt",
+            "usr/share/ca-certificates/mozilla/TUBITAK_Kamu_SM_SSL_Kok_Sertifikasi_-_Surum_1.crt",
+            "usr/share/ca-certificates/mozilla/TWCA_CYBER_Root_CA.crt",
+            "usr/share/ca-certificates/mozilla/TWCA_Global_Root_CA.crt",
+            "usr/share/ca-certificates/mozilla/TWCA_Root_Certification_Authority.crt",
+            "usr/share/ca-certificates/mozilla/Telekom_Security_TLS_ECC_Root_2020.crt",
+            "usr/share/ca-certificates/mozilla/Telekom_Security_TLS_RSA_Root_2023.crt",
+            "usr/share/ca-certificates/mozilla/Telia_EC_TLS_Root_CA_v3.crt",
+            "usr/share/ca-certificates/mozilla/Telia_RSA_TLS_Root_CA_v3.crt",
+            "usr/share/ca-certificates/mozilla/Telia_Root_CA_v2.crt",
+            "usr/share/ca-certificates/mozilla/TrustAsia_Global_Root_CA_G3.crt",
+            "usr/share/ca-certificates/mozilla/TrustAsia_Global_Root_CA_G4.crt",
+            "usr/share/ca-certificates/mozilla/TrustAsia_TLS_ECC_Root_CA.crt",
+            "usr/share/ca-certificates/mozilla/TrustAsia_TLS_RSA_Root_CA.crt",
+            "usr/share/ca-certificates/mozilla/TunTrust_Root_CA.crt",
+            "usr/share/ca-certificates/mozilla/UCA_Extended_Validation_Root.crt",
+            "usr/share/ca-certificates/mozilla/UCA_Global_G2_Root.crt",
+            "usr/share/ca-certificates/mozilla/USERTrust_ECC_Certification_Authority.crt",
+            "usr/share/ca-certificates/mozilla/USERTrust_RSA_Certification_Authority.crt",
+            "usr/share/ca-certificates/mozilla/certSIGN_Root_CA_G2.crt",
+            "usr/share/ca-certificates/mozilla/e-Szigno_Root_CA_2017.crt",
+            "usr/share/ca-certificates/mozilla/e-Szigno_TLS_Root_CA_2023.crt",
+            "usr/share/ca-certificates/mozilla/emSign_Root_CA_-_G1.crt",
+            "usr/share/ca-certificates/mozilla/vTrus_ECC_Root_CA.crt",
+            "usr/share/ca-certificates/mozilla/vTrus_Root_CA.crt"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "ca-certificates-bundle@20261020-r0",
+          "Name": "ca-certificates-bundle",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/ca-certificates-bundle@20261020-r0?arch=x86_64\u0026distro=3.24.4",
+            "UID": "dae0bb6990f4aa1d"
+          },
+          "Version": "20261020-r0",
+          "Arch": "x86_64",
+          "SrcName": "ca-certificates",
+          "SrcVersion": "20261020-r0",
+          "Licenses": [
+            "MPL-2.0",
+            "MIT"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "Layer": {
+            "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+          },
+          "Digest": "sha1:7c6e635f86aafb46cb3b015d8505b3a5f61156bd",
+          "Digests": [
+            {
+              "Digest": "sha1:7c6e635f86aafb46cb3b015d8505b3a5f61156bd",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "etc/ssl/cert.pem",
+            "etc/ssl/certs/ca-certificates.crt",
+            "etc/ssl1.1/cert.pem",
+            "etc/ssl1.1/certs"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "libapk@3.0.12-r0",
+          "Name": "libapk",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/libapk@3.0.12-r0?arch=x86_64\u0026distro=3.24.4",
+            "UID": "40c47226151f3588"
+          },
+          "Version": "3.0.12-r0",
+          "Arch": "x86_64",
+          "SrcName": "apk-tools",
+          "SrcVersion": "3.0.12-r0",
+          "Licenses": [
+            "GPL-2.0-only"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "DependsOn": [
+            "libcrypto3@3.5.10-r0",
+            "libssl3@3.5.10-r0",
+            "musl@1.2.6-r3",
+            "zlib@1.4-r0"
+          ],
+          "Layer": {
+            "DiffID": "sha256:04530f698d46bada541b0c2d9c58e211ed4ac9da7a9d541118f3b59928564c10"
+          },
+          "Digest": "sha1:75f30294d6692de947ecaf8f92bea841e2a69546",
+          "Digests": [
+            {
+              "Digest": "sha1:75f30294d6692de947ecaf8f92bea841e2a69546",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "usr/lib/libapk.so.3.0.0"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "libcrypto3@3.5.10-r0",
+          "Name": "libcrypto3",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/libcrypto3@3.5.10-r0?arch=x86_64\u0026distro=3.24.4",
+            "UID": "fb033c4720c3ddf5"
+          },
+          "Version": "3.5.10-r0",
+          "Arch": "x86_64",
+          "SrcName": "openssl",
+          "SrcVersion": "3.5.10-r0",
+          "Licenses": [
+            "Apache-2.0"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "DependsOn": [
+            "musl@1.2.6-r3"
+          ],
+          "Layer": {
+            "DiffID": "sha256:04530f698d46bada541b0c2d9c58e211ed4ac9da7a9d541118f3b59928564c10"
+          },
+          "Digest": "sha1:d83228b73d414705c7bf3b97ff4b2611211b69dc",
+          "Digests": [
+            {
+              "Digest": "sha1:d83228b73d414705c7bf3b97ff4b2611211b69dc",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "etc/ssl/ct_log_list.cnf",
+            "etc/ssl/ct_log_list.cnf.dist",
+            "etc/ssl/openssl.cnf",
+            "etc/ssl/openssl.cnf.dist",
+            "usr/lib/libcrypto.so.3",
+            "usr/lib/engines-3/afalg.so",
+            "usr/lib/engines-3/capi.so",
+            "usr/lib/engines-3/loader_attic.so",
+            "usr/lib/engines-3/padlock.so",
+            "usr/lib/ossl-modules/legacy.so"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "libgcc@15.2.0-r5",
+          "Name": "libgcc",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/libgcc@15.2.0-r5?arch=x86_64\u0026distro=3.24.4",
+            "UID": "2fe9fa297bb0030f"
+          },
+          "Version": "15.2.0-r5",
+          "Arch": "x86_64",
+          "SrcName": "gcc",
+          "SrcVersion": "15.2.0-r5",
+          "Licenses": [
+            "GPL-2.0-or-later",
+            "LGPL-2.1-or-later"
+          ],
+          "Maintainer": "Ariadne Conill \u003cariadne@dereferenced.org\u003e",
+          "DependsOn": [
+            "musl@1.2.6-r3"
+          ],
+          "Layer": {
+            "DiffID": "sha256:e44f69e5c9e2ac5437a246612417e41ceef1b1ddf7da53f35860f7822513d015"
+          },
+          "Digest": "sha1:379c156c53e0cc140e87c79c0a3dd22b6ee51552",
+          "Digests": [
+            {
+              "Digest": "sha1:379c156c53e0cc140e87c79c0a3dd22b6ee51552",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "usr/lib/libgcc_s.so.1"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "libssl3@3.5.10-r0",
+          "Name": "libssl3",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/libssl3@3.5.10-r0?arch=x86_64\u0026distro=3.24.4",
+            "UID": "e26595228aac6d2c"
+          },
+          "Version": "3.5.10-r0",
+          "Arch": "x86_64",
+          "SrcName": "openssl",
+          "SrcVersion": "3.5.10-r0",
+          "Licenses": [
+            "Apache-2.0"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "DependsOn": [
+            "libcrypto3@3.5.10-r0",
+            "musl@1.2.6-r3"
+          ],
+          "Layer": {
+            "DiffID": "sha256:04530f698d46bada541b0c2d9c58e211ed4ac9da7a9d541118f3b59928564c10"
+          },
+          "Digest": "sha1:20514c8dbf0dc37e70f42e6ecfb376b699e5f7bd",
+          "Digests": [
+            {
+              "Digest": "sha1:20514c8dbf0dc37e70f42e6ecfb376b699e5f7bd",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "usr/lib/libssl.so.3"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "libstdc++@15.2.0-r5",
+          "Name": "libstdc++",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/libstdc%2B%2B@15.2.0-r5?arch=x86_64\u0026distro=3.24.4",
+            "UID": "19d0d63627145272"
+          },
+          "Version": "15.2.0-r5",
+          "Arch": "x86_64",
+          "SrcName": "gcc",
+          "SrcVersion": "15.2.0-r5",
+          "Licenses": [
+            "GPL-2.0-or-later",
+            "LGPL-2.1-or-later"
+          ],
+          "Maintainer": "Ariadne Conill \u003cariadne@dereferenced.org\u003e",
+          "DependsOn": [
+            "libgcc@15.2.0-r5",
+            "musl@1.2.6-r3"
+          ],
+          "Layer": {
+            "DiffID": "sha256:e44f69e5c9e2ac5437a246612417e41ceef1b1ddf7da53f35860f7822513d015"
+          },
+          "Digest": "sha1:5f7a2ad7646128ba02cc0d6fb94672b6845648d5",
+          "Digests": [
+            {
+              "Digest": "sha1:5f7a2ad7646128ba02cc0d6fb94672b6845648d5",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "usr/lib/libstdc++.so.6",
+            "usr/lib/libstdc++.so.6.0.34"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "musl@1.2.6-r3",
+          "Name": "musl",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/musl@1.2.6-r3?arch=x86_64\u0026distro=3.24.4",
+            "UID": "1f4423648539f658"
+          },
+          "Version": "1.2.6-r3",
+          "Arch": "x86_64",
+          "SrcName": "musl",
+          "SrcVersion": "1.2.6-r3",
+          "Licenses": [
+            "MIT"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "Layer": {
+            "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+          },
+          "Digest": "sha1:770e8304d958dced98d76997df9e8fa1db5ca32f",
+          "Digests": [
+            {
+              "Digest": "sha1:770e8304d958dced98d76997df9e8fa1db5ca32f",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "lib/ld-musl-x86_64.so.1",
+            "lib/libc.musl-x86_64.so.1"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "musl-utils@1.2.6-r3",
+          "Name": "musl-utils",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/musl-utils@1.2.6-r3?arch=x86_64\u0026distro=3.24.4",
+            "UID": "662c06b58a47a88f"
+          },
+          "Version": "1.2.6-r3",
+          "Arch": "x86_64",
+          "SrcName": "musl",
+          "SrcVersion": "1.2.6-r3",
+          "Licenses": [
+            "MIT",
+            "BSD-2-Clause",
+            "GPL-2.0-or-later"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "DependsOn": [
+            "musl@1.2.6-r3",
+            "scanelf@1.3.9-r1"
+          ],
+          "Layer": {
+            "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+          },
+          "Digest": "sha1:51372daafb234646960eca4d7a13f706324f24d6",
+          "Digests": [
+            {
+              "Digest": "sha1:51372daafb234646960eca4d7a13f706324f24d6",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "sbin/ldconfig",
+            "usr/bin/getconf",
+            "usr/bin/getent",
+            "usr/bin/iconv",
+            "usr/bin/ldd"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "scanelf@1.3.9-r1",
+          "Name": "scanelf",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/scanelf@1.3.9-r1?arch=x86_64\u0026distro=3.24.4",
+            "UID": "7577091ad4447855"
+          },
+          "Version": "1.3.9-r1",
+          "Arch": "x86_64",
+          "SrcName": "pax-utils",
+          "SrcVersion": "1.3.9-r1",
+          "Licenses": [
+            "GPL-2.0-only"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "DependsOn": [
+            "musl@1.2.6-r3"
+          ],
+          "Layer": {
+            "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+          },
+          "Digest": "sha1:013f903d0ba219673aebbdd04f74bb5ed82b01f0",
+          "Digests": [
+            {
+              "Digest": "sha1:013f903d0ba219673aebbdd04f74bb5ed82b01f0",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "usr/bin/scanelf"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "ssl_client@1.37.0-r35",
+          "Name": "ssl_client",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/ssl_client@1.37.0-r35?arch=x86_64\u0026distro=3.24.4",
+            "UID": "d7f270cf6e62b25"
+          },
+          "Version": "1.37.0-r35",
+          "Arch": "x86_64",
+          "SrcName": "busybox",
+          "SrcVersion": "1.37.0-r35",
+          "Licenses": [
+            "GPL-2.0-only"
+          ],
+          "Maintainer": "Sören Tempel \u003csoeren+alpine@soeren-tempel.net\u003e",
+          "DependsOn": [
+            "libcrypto3@3.5.10-r0",
+            "libssl3@3.5.10-r0",
+            "musl@1.2.6-r3"
+          ],
+          "Layer": {
+            "DiffID": "sha256:04530f698d46bada541b0c2d9c58e211ed4ac9da7a9d541118f3b59928564c10"
+          },
+          "Digest": "sha1:0435c81a0c356c5e2b074f4959aec0013cd824cc",
+          "Digests": [
+            {
+              "Digest": "sha1:0435c81a0c356c5e2b074f4959aec0013cd824cc",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "usr/bin/ssl_client"
+          ],
+          "AnalyzedBy": "apk"
+        },
+        {
+          "ID": "zlib@1.4-r0",
+          "Name": "zlib",
+          "Identifier": {
+            "PURL": "pkg:apk/alpine/zlib@1.4-r0?arch=x86_64\u0026distro=3.24.4",
+            "UID": "586d55138dff3de8"
+          },
+          "Version": "1.4-r0",
+          "Arch": "x86_64",
+          "SrcName": "zlib",
+          "SrcVersion": "1.4-r0",
+          "Licenses": [
+            "Zlib"
+          ],
+          "Maintainer": "Natanael Copa \u003cncopa@alpinelinux.org\u003e",
+          "DependsOn": [
+            "musl@1.2.6-r3"
+          ],
+          "Layer": {
+            "DiffID": "sha256:04530f698d46bada541b0c2d9c58e211ed4ac9da7a9d541118f3b59928564c10"
+          },
+          "Digest": "sha1:e23f9ce4e32cbdd27bf1c89d84e83ba61c4290bc",
+          "Digests": [
+            {
+              "Digest": "sha1:e23f9ce4e32cbdd27bf1c89d84e83ba61c4290bc",
+              "Source": "apk-installed-db"
+            }
+          ],
+          "InstalledFiles": [
+            "usr/lib/libz.so.1",
+            "usr/lib/libz.so.1.4"
+          ],
+          "AnalyzedBy": "apk"
+        }
+      ]
+    },
+    {
+      "Target": "Node.js",
+      "Class": "lang-pkgs",
+      "Type": "node-pkg",
+      "Packages": [
+        {
+          "ID": "dns-worker@1.3.10",
+          "Name": "dns-worker",
+          "Identifier": {
+            "PURL": "pkg:npm/dns-worker@1.3.10",
+            "UID": "1317ca38e3c28bc8"
+          },
+          "Version": "1.3.10",
+          "Licenses": [
+            "AGPL-3.0-or-later"
+          ],
+          "Layer": {
+            "DiffID": "sha256:43c38b84face34c9baf35801f2116b2c163533c2b174f61b9c625b7f2680432e"
+          },
+          "FilePath": "app/package.json",
+          "AnalyzedBy": "node-pkg"
+        }
+      ]
+    }
+  ]
+}

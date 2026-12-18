@@ -1,0 +1,65 @@
+{
+  "sha": "1f7a2dac01f21e9ba58f764ea4ae5c67913d6dfc",
+  "checks": [
+    {
+      "name": "CodeQL",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/runs/154880684440"
+    },
+    {
+      "name": "Trivy",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/runs/154880275097"
+    },
+    {
+      "name": "Built image scan without docker.sock",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/50218508127/job/154880061665"
+    },
+    {
+      "name": "Isolated Docker lab driver",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/50218508067/job/154880061574"
+    },
+    {
+      "name": "Filesystem, secret, and config scan",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/50218508127/job/154880061473"
+    },
+    {
+      "name": "Node security unit checks",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/50218508067/job/154880061301"
+    },
+    {
+      "name": "Guard image security scan",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/50218508127/job/154880061195"
+    },
+    {
+      "name": "Analyze JavaScript/TypeScript (javascript-typescript, none)",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/50218508038/job/154880061024"
+    },
+    {
+      "name": "Isolated Docker lab driver",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/50218500616/job/154880038142"
+    },
+    {
+      "name": "Node security unit checks",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/ugotmessage/DNS-Worker/actions/runs/50218500616/job/154880037808"
+    }
+  ]
+}
