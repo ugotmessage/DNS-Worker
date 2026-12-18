@@ -1,10 +1,13 @@
 # syntax=docker/dockerfile:1
 
-# Verified registry index digests (Docker Hub, 2026-12-16):
+# Verified registry index digests (Docker Hub, 2026-12-17):
 #   node:22-bookworm-slim  sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 #     linux/amd64 config NODE_VERSION=22.24.0
-#   oven/bun:1.4.5-slim    sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
-#     org.opencontainers.image.version=1.4.5-slim  revision=a7733435cf40429e3b35c36072769df2052b80f1
+#   oven/bun:1.4.5-alpine  sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
+#     org.opencontainers.image.version=1.4.5-alpine  revision=a7733435cf40429e3b35c36072769df2052b80f1
+#     official Bun 1.4.5 image on Alpine 3.24.4; musl runtime.
+# Debian bookworm/trixie Bun slim images currently fail the HIGH/CRITICAL image gate
+# with unfixed findings. Alpine 3.24 remains a maintained stable branch.
 # Bun >= 1.4.5 is required for native outbound HTTP/3 via node:quic.
 
 # ==============================================================================
@@ -29,7 +32,7 @@ RUN npm run build:serverfull
 # ==============================================================================
 # Stage 2: Production Runtime with Bun 1.4.5 (native HTTP/3)
 # ==============================================================================
-FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS runner
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS runner
 
 LABEL maintainer="Hugo Koo <hokdung@outlook.com>" \
       org.opencontainers.image.title="DNS Worker" \
@@ -41,11 +44,10 @@ LABEL maintainer="Hugo Koo <hokdung@outlook.com>" \
 WORKDIR /app
 
 # Install ca-certificates for DoH upstream TLS verification. Healthchecks use Bun, not curl.
-RUN apt-get update && \
-    apt-get upgrade -y && \
-    apt-get install -y --no-install-recommends ca-certificates && \
-    rm -rf /var/lib/apt/lists/* && \
-    printf '%s\n' 'dns-worker:x:10001:10001:DNS Worker:/tmp:/usr/sbin/nologin' >> /etc/passwd && \
+# Alpine ships nologin at /sbin/nologin.
+RUN apk upgrade --no-cache && \
+    apk add --no-cache ca-certificates && \
+    printf '%s\n' 'dns-worker:x:10001:10001:DNS Worker:/tmp:/sbin/nologin' >> /etc/passwd && \
     printf '%s\n' 'dns-worker:x:10001:' >> /etc/group
 
 # Local-first hardened defaults: HTTP :10080 only. Compose still sets these explicitly.

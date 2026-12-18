@@ -36,8 +36,8 @@ function run(cmd, args, opts = {}) {
 
 const PINNED = {
   node: 'node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070',
-  bun: 'oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643',
-  debian: 'debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0',
+  bun: 'oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b',
+  alpine: 'alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf',
 };
 
 let passed = 0;
@@ -119,9 +119,9 @@ check('Dockerfile pins verified base-image digests and keeps canonical template'
   assert.match(dockerfile, /app-entrypoint\.sh/);
 });
 
-check('guard Dockerfile pins debian digest and has no listener command', () => {
+check('guard Dockerfile pins alpine digest and has no listener command', () => {
   const dockerfile = read('deploy/security/Dockerfile.guard');
-  assert.match(dockerfile, new RegExp(PINNED.debian.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.match(dockerfile, new RegExp(PINNED.alpine.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.match(dockerfile, /nftables/);
   assert.match(dockerfile, /guard-entrypoint\.sh/);
 });

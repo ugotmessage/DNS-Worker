@@ -11,8 +11,8 @@ Registry index digests were read from Docker Hub Registry HTTP API `Docker-Conte
 | Image | Tag | Index digest | Extra verification |
 | --- | --- | --- | --- |
 | `node` | `22-bookworm-slim` | `sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070` | linux/amd64 config `NODE_VERSION=22.24.0` |
-| `oven/bun` | `1.4.5-slim` | `sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643` | label `org.opencontainers.image.version=1.4.5-slim`, revision `a7733435cf40429e3b35c36072769df2052b80f1` |
-| `debian` | `trixie-slim` | `sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0` | guard userspace; same Debian family as the Bun slim image |
+| `oven/bun` | `1.4.5-alpine` | `sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b` | label `org.opencontainers.image.version=1.4.5-alpine`, revision `a7733435cf40429e3b35c36072769df2052b80f1` |
+| `alpine` | `3.24` | `sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf` | guard userspace; same Alpine family as the Bun runtime |
 
 Sources:
 

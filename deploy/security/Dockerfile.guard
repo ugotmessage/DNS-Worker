@@ -1,19 +1,21 @@
 # syntax=docker/dockerfile:1
 
-# Verified registry index digest (Docker Hub, 2026-12-16):
-#   debian:trixie-slim  sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
-# Matches the Debian userspace family of oven/bun:1.4.5-slim (trixie).
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+# Verified registry index digest (Docker Hub, 2026-12-17):
+#   alpine:3.24  sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+# Matches the Alpine 3.24 userspace family of oven/bun:1.4.5-alpine.
+# Debian trixie currently fails the HIGH/CRITICAL image gate with unfixed findings.
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
 LABEL org.opencontainers.image.title="DNS Worker egress guard" \
       org.opencontainers.image.description="Namespace nftables egress guard for DNS Worker. No listeners." \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
-RUN apt-get update && \
-    apt-get upgrade -y && \
-    apt-get install -y --no-install-recommends nftables util-linux ca-certificates && \
-    rm -rf /var/lib/apt/lists/* && \
-    printf '%s\n' 'dns-worker:x:10001:10001:DNS Worker:/tmp:/usr/sbin/nologin' >> /etc/passwd && \
+# Alpine packages nft at /usr/sbin/nft and setpriv at /bin/setpriv.
+# The existing guard scripts invoke /usr/bin/setpriv, so keep that path.
+RUN apk upgrade --no-cache && \
+    apk add --no-cache nftables setpriv ca-certificates && \
+    if [ ! -e /usr/bin/setpriv ]; then mkdir -p /usr/bin && ln -s /bin/setpriv /usr/bin/setpriv; fi && \
+    printf '%s\n' 'dns-worker:x:10001:10001:DNS Worker:/tmp:/sbin/nologin' >> /etc/passwd && \
     printf '%s\n' 'dns-worker:x:10001:' >> /etc/group && \
     mkdir -p /run/dns-worker-guard /tmp && \
     chmod 755 /run/dns-worker-guard && \

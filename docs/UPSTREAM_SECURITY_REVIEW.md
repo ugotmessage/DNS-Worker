@@ -92,7 +92,7 @@
 
 ### 3.3 基礎映像與容器
 
-- [ ] `Dockerfile` 的 `FROM`（目前為 digest-pinned `node:22-bookworm-slim` 與 `oven/bun:1.4.5-slim`）是否改 digest / 標籤 / 發行版
+- [ ] `Dockerfile` 的 `FROM`（目前為 digest-pinned `node:22-bookworm-slim` 與 `oven/bun:1.4.5-alpine`）是否改 digest / 標籤 / 發行版
 - [ ] 是否改為以 root 執行、擴大 `apt` 套件、改 healthcheck 或暴露埠
 - [ ] Trivy 映像掃描是否出現新的 HIGH/CRITICAL OS 或函式庫漏洞
 - [ ] compose / deploy 檔是否把管理介面、DNS、資料庫埠改成對公網開放

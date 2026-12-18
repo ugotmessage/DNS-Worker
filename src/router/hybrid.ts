@@ -21,15 +21,18 @@ export function hybridOrigins(env: { [key: string]: unknown }): HybridOrigins | 
   return { doh, admin, allowLegacy: false };
 }
 export const STRONG_ACCESS_KEY_REGEX = /^[a-zA-Z0-9]{26,32}$/;
+/** Length/charset gate only. Authorization of 5-12 char tokens is a DB grandfather JOIN. */
+export const LEGACY_ACCESS_KEY_REGEX = /^[a-zA-Z0-9]{5,12}$/;
 export function isBoundAccessPoint(profile: { access_point_id?: string; unbound_access_point?: boolean; isEmergencyFallback?: boolean } | null): boolean {
   return Boolean(profile?.access_point_id && !profile.unbound_access_point && !profile.isEmergencyFallback);
 }
 export type HybridRoute = "public-doh" | "admin" | "reject";
 export function classifyHybridRequest(request: Request, origins: HybridOrigins): HybridRoute {
+  if (origins.allowLegacy) return "reject"; // Reject the removed global legacy bypass.
   const url = new URL(request.url);
   const key = url.pathname.slice(1);
   const strongKey = STRONG_ACCESS_KEY_REGEX.test(key);
-  const legacyKey = /^[a-zA-Z0-9]{5,12}$/.test(key);
+  const legacyKey = LEGACY_ACCESS_KEY_REGEX.test(key);
   let onlyDnsParam = true;
   url.searchParams.forEach((_value, name) => { if (name !== "dns") onlyDnsParam = false; });
   const getDns = request.method === "GET" && url.searchParams.getAll("dns").length === 1 &&
@@ -38,7 +41,10 @@ export function classifyHybridRequest(request: Request, origins: HybridOrigins):
   const postDns = request.method === "POST" && !url.search &&
     request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/dns-message";
   if (url.origin === origins.doh) {
-    return strongKey && (getDns || postDns) ? "public-doh" : "reject";
+    // Legacy 5-12 char paths may reach DoH so existing mobileconfig URLs keep working.
+    // handleDoHRequest still requires a live bound Access Point, and short tokens
+    // additionally require the persisted grandfather snapshot. This is not a global bypass.
+    return (strongKey || legacyKey) && (getDns || postDns) ? "public-doh" : "reject";
   }
   if (url.origin === origins.admin) {
     // No DoH nor unauthenticated shell setup on the administration origin.

@@ -14,7 +14,7 @@ import { DEFAULT_FAIL_OPEN_UPSTREAM } from '../constants/presets';
 import { lookupAccessKeyInDo, syncResolvedProfileKeyToDo } from '../lib/accessKeyRegistry';
 import { recordActiveDnsConnection } from '../lib/activeDns';
 import { detectServerfullMode } from '../router/runtimeConfig';
-import { isBoundAccessPoint } from '../router/hybrid';
+import { isBoundAccessPoint, LEGACY_ACCESS_KEY_REGEX, STRONG_ACCESS_KEY_REGEX } from '../router/hybrid';
 import { zeroizeBuffer } from '../utils/memory';
 import {
   applyHttpUpgradeGuidanceHeaders,
@@ -243,8 +243,10 @@ export async function handleDoHRequest(
 
   try {
     // Public hybrid requests deliberately bypass the credential cache: revoked keys and DB failures must fail closed.
+    // Bound-AP auth never falls back to profiles.profile_key, including for grandfathered legacy tokens.
+    const publicTokenFormatOk = STRONG_ACCESS_KEY_REGEX.test(profileKey) || LEGACY_ACCESS_KEY_REGEX.test(profileKey);
     const profile = requireBoundAccessPoint
-      ? (env.DB ? await new ProfileModel(env.DB).findBoundAccessPointByToken(profileKey) : null)
+      ? (env.DB && publicTokenFormatOk ? await new ProfileModel(env.DB).findBoundAccessPointByToken(profileKey) : null)
       : await resolveProfileByKey(profileKey, env, ctx);
     if (!profile || (requireBoundAccessPoint && !isBoundAccessPoint(profile))) {
       return new Response('Invalid Profile Key', { status: 404 });

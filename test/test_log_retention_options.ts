@@ -169,21 +169,10 @@ async function runTests(): Promise<void> {
     'X-Real-IP': '172.69.176.136',
     'X-Forwarded-For': '159.223.80.10, 172.69.176.136'
   });
-  assert.strictEqual(
-    extractClientIp(headersDockerCaddy, '172.18.0.2'),
-    '159.223.80.10',
-    'Must trust Docker bridge IPv4 proxy hop without manual TRUSTED_PROXIES'
-  );
-  assert.strictEqual(
-    extractClientIp(headersDockerCaddy, '10.0.0.5'),
-    '159.223.80.10',
-    'Must trust 10.0.0.0/8 private proxy hop without manual TRUSTED_PROXIES'
-  );
-  assert.strictEqual(
-    extractClientIp(headersDockerCaddy, 'fd00::2'),
-    '159.223.80.10',
-    'Must trust IPv6 ULA proxy hop without manual TRUSTED_PROXIES'
-  );
+  for (const hop of ['172.18.0.2', '10.0.0.5', 'fd00::2']) {
+    assert.strictEqual(extractClientIp(headersDockerCaddy, hop), hop, 'Private peers cannot spoof forwarding headers by default');
+    assert.strictEqual(extractClientIp(headersDockerCaddy, hop, [hop]), '159.223.80.10', 'Explicitly trusted proxy preserves the real client IP');
+  }
 
   // Case J: Downstream proxy overwrote CF-Connecting-IP with Cloudflare edge IP while X-Forwarded-For/True-Client-IP kept real client
   const headersClobberedCf = new Headers({

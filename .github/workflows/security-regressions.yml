@@ -62,6 +62,8 @@ jobs:
         run: |
           set -euo pipefail
           tests=(
+            test/test_sql_trigger_split.ts
+            test/test_legacy_bound_ap_tokens.ts
             test/test_hybrid_routing.ts
             test/test_cloudflare_access.ts
             test/test_persistent_jwt_security.ts
