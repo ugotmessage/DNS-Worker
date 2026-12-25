@@ -16,6 +16,8 @@ export function splitSqlStatements(sql: string): string[] {
   let inString: false | "'" | '"' = false;
   let inLineComment = false;
   let inBlockComment = false;
+  let trigger = false;
+  let triggerDepth = 0;
 
   for (let i = 0; i < sql.length; i++) {
     const char = sql[i];
@@ -47,11 +49,13 @@ export function splitSqlStatements(sql: string): string[] {
     }
 
     if (char === '-' && nextChar === '-') {
+      current += ' ';
       inLineComment = true;
       i++;
       continue;
     }
     if (char === '/' && nextChar === '*') {
+      current += ' ';
       inBlockComment = true;
       i++;
       continue;
@@ -62,7 +66,24 @@ export function splitSqlStatements(sql: string): string[] {
       continue;
     }
 
+    if (/[A-Za-z_]/.test(char)) {
+      let end = i + 1;
+      while (end < sql.length && /[A-Za-z0-9_]/.test(sql[end])) end++;
+      const word = sql.slice(i, end);
+      current += word;
+      const keyword = word.toUpperCase();
+      if (/^CREATE\s+(?:(?:TEMP|TEMPORARY)\s+)?TRIGGER$/i.test(current.trim())) trigger = true;
+      if (trigger) {
+        if (keyword === 'BEGIN' || (triggerDepth > 0 && keyword === 'CASE')) triggerDepth++;
+        else if (keyword === 'END' && triggerDepth > 0) triggerDepth--;
+      }
+      i = end - 1;
+      continue;
+    }
     if (char === ';') {
+      if (trigger && triggerDepth > 0) { current += char; continue; }
+      trigger = false;
+
       const trimmed = current.trim();
       if (trimmed) {
         statements.push(trimmed);

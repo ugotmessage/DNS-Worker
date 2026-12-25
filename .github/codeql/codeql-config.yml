@@ -1,0 +1,7 @@
+name: DNS-Worker CodeQL
+
+queries:
+  - uses: security-extended
+
+paths-ignore:
+  - docs/public/scripts/mermaid.min.js

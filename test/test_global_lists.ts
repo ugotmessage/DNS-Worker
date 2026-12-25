@@ -22,6 +22,7 @@ import { syncNextGlobalList, syncAllListsForProfile } from "../src/utils/sync/or
 import { BloomFilter } from "../src/utils/bloom";
 import { initNodeGlobals } from "../src/serverfull/cache";
 import type { Env, ExecutionContext } from "../src/types";
+import { safeFetchRuntime, type SafeFetchFn } from "../src/utils/safeFetch";
 
 async function runGlobalListTests() {
   console.log("================================================================");
@@ -109,9 +110,14 @@ async function runGlobalListTests() {
   // 3. Test Global Sync & Storage Deduplication
   console.log("3. Testing global list synchronization and storage deduplication...");
   const originalFetch = globalThis.fetch;
+  const originalSafeFetch = safeFetchRuntime.fetch;
+  const bindFetch = (fn: SafeFetchFn) => {
+    globalThis.fetch = fn as typeof fetch;
+    safeFetchRuntime.fetch = fn;
+  };
   let fetchCallCount = 0;
 
-  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  bindFetch(async (input, _init) => {
     fetchCallCount++;
     const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
 
@@ -137,7 +143,7 @@ async function runGlobalListTests() {
     }
 
     return new Response("", { status: 404 });
-  };
+  });
 
   const now = Math.floor(Date.now() / 1000);
   // Perform global sync on shared URL
@@ -207,7 +213,7 @@ async function runGlobalListTests() {
   // 5. Test System Cron Sync (syncNextGlobalList) with HTTP 304 Not Modified
   console.log("5. Testing system cron sync with HTTP 304 Not Modified...");
   let upstreamHits = 0;
-  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  bindFetch(async (_input, init) => {
     upstreamHits++;
     const headers = init?.headers as Record<string, string>;
     assert.strictEqual(
@@ -219,7 +225,7 @@ async function runGlobalListTests() {
       return new Response(null, { status: 304 });
     }
     return new Response(null, { status: 404 });
-  };
+  });
 
   // Backdate last_synced_at so the list is considered stale
   rawDb.prepare("UPDATE global_list_metadata SET last_synced_at = ? WHERE url = ?").run(now - 7200, sharedUrl);
@@ -237,7 +243,7 @@ async function runGlobalListTests() {
 
   // 6. Test Upstream Content Mutation & Multi-Profile Auto-Fanout
   console.log("6. Testing upstream content mutation & automatic fanout recompilation to all subscribers...");
-  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  bindFetch(async (_input, _init) => {
     // Return updated blocklist with new malicious domain
     return new Response("||ad-tracker.com^\n||telemetry.shared.org^\n||new-zero-day-threat.com^\n", {
       status: 200,
@@ -246,7 +252,7 @@ async function runGlobalListTests() {
         "ETag": '"shared-etag-v2"'
       }
     });
-  };
+  });
 
   rawDb.prepare("UPDATE global_list_metadata SET last_synced_at = ? WHERE url = ?").run(now - 7200, sharedUrl);
 
@@ -288,6 +294,7 @@ async function runGlobalListTests() {
 
   // 8. Cleanup
   globalThis.fetch = originalFetch;
+  safeFetchRuntime.fetch = originalSafeFetch;
   console.log("================================================================");
   console.log("     ALL GLOBAL LIST COMPILATION TESTS PASSED!                  ");
   console.log("================================================================\n");

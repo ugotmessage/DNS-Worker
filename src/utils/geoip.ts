@@ -16,7 +16,23 @@ export interface GeoIP {
 const memoryCache = new Map<string, { data: GeoIP; expiresAt: number }>();
 const MEMORY_CACHE_TTL = 14 * 24 * 60 * 60 * 1000; // 14 days
 
-export async function fetchGeoIP(ip: string): Promise<GeoIP | null> {
+const inFlightGeoIp = new Map<string, Promise<GeoIP | null>>();
+
+/** Coalesce concurrent enrichment without suppressing logs or caching failures. */
+export function fetchGeoIP(ip: string): Promise<GeoIP | null> {
+  if (!isPublicInternetIP(ip)) return Promise.resolve(null);
+  const pending = inFlightGeoIp.get(ip);
+  if (pending) return pending;
+  const task = fetchGeoIPUnshared(ip);
+  // Bound bookkeeping during bursts; existing same-IP requests still coalesce.
+  if (inFlightGeoIp.size < 4096) {
+    inFlightGeoIp.set(ip, task);
+    void task.finally(() => { if (inFlightGeoIp.get(ip) === task) inFlightGeoIp.delete(ip); }).catch(() => {});
+  }
+  return task;
+}
+
+async function fetchGeoIPUnshared(ip: string): Promise<GeoIP | null> {
   if (!isPublicInternetIP(ip)) {
     return null;
   }

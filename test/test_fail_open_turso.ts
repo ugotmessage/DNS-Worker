@@ -16,6 +16,7 @@ import { resolveProfileByKey, resolveDefaultProfile, handleDoHRequest } from "..
 import { pipeline } from "../src/pipeline";
 import { configCache, profileKeyMemoryMap } from "../src/pipeline/cache";
 import { isTursoQuotaError, verifyTursoConnection, TursoD1Database } from "../src/lib/turso";
+import { safeFetchRuntime, type SafeFetchFn } from "../src/utils/safeFetch";
 import { resolveDbConfigStatus } from "../src/router/runtimeConfig";
 import { buildDNSQuery, parseDNSAnswer } from "../src/utils/dns";
 import { Context, Env, ExecutionContext } from "../src/types";
@@ -216,9 +217,10 @@ async function runTests() {
   assert.strictEqual(isTursoQuotaError("no such table: users"), false, "Regular SQL errors must not trigger quota error");
 
   const originalFetch = globalThis.fetch;
+  const originalSafeFetch = safeFetchRuntime.fetch;
   let tursoFetchCalls = 0;
   try {
-    globalThis.fetch = (async () => {
+    const quotaFetch = (async () => {
       tursoFetchCalls++;
       return new Response(JSON.stringify({
         results: [{
@@ -230,6 +232,8 @@ async function runTests() {
         }]
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     }) as typeof fetch;
+    globalThis.fetch = quotaFetch;
+    safeFetchRuntime.fetch = quotaFetch as SafeFetchFn;
 
     const quotaEnv = {
       DB: mockBlockedDb,
@@ -256,6 +260,7 @@ async function runTests() {
     console.log("  PASS: verifyTursoConnection & TursoD1Database quota circuit breaker passed");
   } finally {
     globalThis.fetch = originalFetch;
+    safeFetchRuntime.fetch = originalSafeFetch;
   }
 
   // Test 11: Durable Object Access Key registry during DB offline / FAIL_OPEN + /dns-query rejection

@@ -2,6 +2,7 @@ import { isSafeUrlWithDnsCheck } from "./validator";
 import { getListFetcherUserAgent } from "../constants/version";
 import { parseAdGuardLine, AdGuardRuleKind, ParsedAdGuardRule } from "../lib/adguard";
 import { isForcePqcEnabled } from "./tlsConfig";
+import { safeFetchRuntime } from "./safeFetch";
 
 const DEFAULT_SEGMENT_BYTES = 4 * 1024 * 1024; // 4 MB HTTP Range slice size
 
@@ -193,10 +194,11 @@ async function performSafeFetch(
           ...extraHeaders,
         };
 
-        response = await fetch(currentUrl, {
+        response = await safeFetchRuntime.fetch(currentUrl, {
           redirect: "manual",
           signal: AbortSignal.timeout(remainingTimeout),
           headers: requestHeaders,
+          forcePqc,
         });
 
         if (response.status === 304) {

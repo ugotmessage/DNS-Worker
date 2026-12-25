@@ -60,6 +60,11 @@ export function getDefaultDataDir(): string {
     return path.join(programData, 'DNS-Worker');
   }
 
+  if (process.platform === 'linux' && process.env.DNS_WORKER_CONTAINER === 'true') {
+    fs.accessSync('/var/lib/dns-worker', fs.constants.R_OK | fs.constants.W_OK);
+    return '/var/lib/dns-worker';
+  }
+
   if (process.platform === 'linux') {
     const systemVarLib = '/var/lib/dns-worker';
     // If running as root, or if /var/lib/dns-worker already exists and is writable
@@ -109,6 +114,8 @@ export function getDefaultConfigDir(): string {
     const programData = process.env.ProgramData || path.join(process.env.SystemDrive || 'C:', 'ProgramData');
     return path.join(programData, 'DNS-Worker');
   }
+
+  if (process.platform === 'linux' && process.env.DNS_WORKER_CONTAINER === 'true') return '/etc/dns-worker';
 
   if (process.platform === 'linux') {
     const systemEtc = '/etc/dns-worker';
@@ -200,7 +207,7 @@ export function ensurePersistentDirs(autoSeedConfig: boolean = true): { dataDir:
     hardenWindowsAcl(configDir, true);
   } catch {}
 
-  if (autoSeedConfig) {
+  if (autoSeedConfig && process.env.DNS_WORKER_CONTAINER !== 'true') {
     try {
       writeDefaultConfigFile(configFile, false);
       if (fs.existsSync(configFile)) {

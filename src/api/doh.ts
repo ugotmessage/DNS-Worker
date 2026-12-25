@@ -14,6 +14,7 @@ import { DEFAULT_FAIL_OPEN_UPSTREAM } from '../constants/presets';
 import { lookupAccessKeyInDo, syncResolvedProfileKeyToDo } from '../lib/accessKeyRegistry';
 import { recordActiveDnsConnection } from '../lib/activeDns';
 import { detectServerfullMode } from '../router/runtimeConfig';
+import { isBoundAccessPoint, LEGACY_ACCESS_KEY_REGEX, STRONG_ACCESS_KEY_REGEX } from '../router/hybrid';
 import { zeroizeBuffer } from '../utils/memory';
 import {
   applyHttpUpgradeGuidanceHeaders,
@@ -228,7 +229,8 @@ export async function handleDoHRequest(
   request: Request,
   env: Env,
   ctx: ExecutionContext,
-  profileKey: string
+  profileKey: string,
+  requireBoundAccessPoint = false
 ): Promise<Response> {
   const minHttpVersion = getMinHttpVersion(env);
   const requestHttpVersion = getRequestHttpVersion(request);
@@ -240,8 +242,13 @@ export async function handleDoHRequest(
   let queryRaw: Uint8Array | null = null;
 
   try {
-    const profile = await resolveProfileByKey(profileKey, env, ctx);
-    if (!profile) {
+    // Public hybrid requests deliberately bypass the credential cache: revoked keys and DB failures must fail closed.
+    // Bound-AP auth never falls back to profiles.profile_key, including for grandfathered legacy tokens.
+    const publicTokenFormatOk = STRONG_ACCESS_KEY_REGEX.test(profileKey) || LEGACY_ACCESS_KEY_REGEX.test(profileKey);
+    const profile = requireBoundAccessPoint
+      ? (env.DB && publicTokenFormatOk ? await new ProfileModel(env.DB).findBoundAccessPointByToken(profileKey) : null)
+      : await resolveProfileByKey(profileKey, env, ctx);
+    if (!profile || (requireBoundAccessPoint && !isBoundAccessPoint(profile))) {
       return new Response('Invalid Profile Key', { status: 404 });
     }
     const profileId = profile.id;
@@ -317,7 +324,7 @@ export async function handleDoHRequest(
     }
 
     if (!result || result.action === 'FAIL' || !result.answer || result.answer.length === 0) {
-      if (!hasAlreadyTriedFailOpen(result, env)) {
+      if (!requireBoundAccessPoint && !hasAlreadyTriedFailOpen(result, env)) {
         try {
           const fallbackRes = await resolveFailOpenFallback(env, queryRaw);
           if (fallbackRes.answer && fallbackRes.answer.length > 0) {
@@ -351,6 +358,7 @@ export async function handleDoHRequest(
     );
   } catch (e: any) {
     console.error(`[DoH Pipeline] Internal Error:`, e);
+    if (requireBoundAccessPoint) return new Response('Service Unavailable', { status: 503 });
     try {
       // Emergency fail-open: dispatch DNS wire query directly to FAIL_OPEN_UPSTREAM
       // Supports HTTPS (DoH), TLS/DoT (RFC 7858), TCP (RFC 7766), and DNS Stamps (sdns://)

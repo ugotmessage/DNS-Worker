@@ -9,12 +9,18 @@ import {
   _resetInFlightSyncsForTesting
 } from '../src/utils/sync/orchestrator';
 import { initNodeGlobals } from '../src/serverfull/cache';
+import { safeFetchRuntime, type SafeFetchFn } from '../src/utils/safeFetch';
 
 async function runOptimizationsTests() {
   console.log('>>> [TEST] Running Sync Optimizations & Mutex Verification Tests...');
   initNodeGlobals();
 
   const originalFetch = globalThis.fetch;
+  const originalSafeFetch = safeFetchRuntime.fetch;
+  const bindFetch = (fn: SafeFetchFn) => {
+    globalThis.fetch = fn as typeof fetch;
+    safeFetchRuntime.fetch = fn;
+  };
 
   try {
     // 1. Verify Accept-Encoding and pointer-based line scanning
@@ -23,7 +29,7 @@ async function runOptimizationsTests() {
 
     const mockContent = "||example.com^\r\n||test.org^\n0.0.0.0 bad.site\r\n! comment line\n||trailing.com^";
 
-    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    bindFetch(async (_input, init) => {
       interceptedHeaders = init?.headers;
       // Emit content chunk by chunk to test cross-chunk boundary pointer scanning
       const stream = new ReadableStream({
@@ -39,7 +45,7 @@ async function runOptimizationsTests() {
         status: 200,
         headers: { 'Content-Type': 'text/plain' }
       });
-    };
+    });
 
     const parsedDomains: string[] = [];
     const result = await fetchListContent(
@@ -131,14 +137,14 @@ async function runOptimizationsTests() {
     } as any;
 
     // Intercept fetch with a delay to simulate slow download while testing concurrency
-    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    bindFetch(async (_input, _init) => {
       executeCount++;
       await new Promise((resolve) => setTimeout(resolve, 80));
       return new Response("||blocked.test^\n", {
         status: 200,
         headers: { 'Content-Type': 'text/plain' }
       });
-    };
+    });
 
     assert.strictEqual(isProfileSyncing(profileId), false);
 
@@ -227,7 +233,7 @@ async function runOptimizationsTests() {
     let hitOisdDomain = false;
     let hitGithubMirror = false;
 
-    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    bindFetch(async (input, init) => {
       const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       if (urlStr.includes('big.oisd.nl')) {
         hitOisdDomain = true;
@@ -241,8 +247,8 @@ async function runOptimizationsTests() {
           headers: { 'Content-Type': 'text/plain' }
         });
       }
-      return originalFetch(input, init);
-    };
+      return originalFetch(typeof input === 'string' || input instanceof URL ? input : input.url, init);
+    });
 
     const oisdParsedDomains: string[] = [];
     const oisdResult = await fetchListContent(
@@ -265,6 +271,7 @@ async function runOptimizationsTests() {
 
   } finally {
     globalThis.fetch = originalFetch;
+    safeFetchRuntime.fetch = originalSafeFetch;
     _resetInFlightSyncsForTesting();
   }
 

@@ -5,7 +5,7 @@ import { signJWT, importJwtSecret } from "../src/lib/jwt";
 import type { Env, ExecutionContext } from "../src/types";
 
 async function runTests() {
-  console.log(">>> [TEST] Running Session Last-Active, Quota Resilience & Micro-Cache Tests...\n");
+  console.log(">>> [TEST] Running Session Last-Active, Quota Resilience & Fresh Authorization Tests...\n");
 
   const JWT_SECRET = "test_super_secret_jwt_key_that_is_long_enough_for_security_12345";
   const jwtKey = await importJwtSecret(JWT_SECRET);
@@ -305,7 +305,7 @@ async function runTests() {
   }
 
   // 5. Test AUTH_CACHE_TTL_SEC and single atomic JOIN query
-  console.log("\n5. Testing AUTH_CACHE_TTL_SEC and single atomic JOIN query...");
+  console.log("\n5. Testing per-request authorization and single atomic JOIN query...");
   {
     let d1Queries = 0;
     const mockDb: any = {
@@ -350,20 +350,20 @@ async function runTests() {
 
     invalidateAuthUserCache("sess_cache_ttl");
 
-    // Request 1: cache miss, triggers exactly 1 D1 query (single JOIN)
+    // Request 1 performs exactly one D1 JOIN
     const user1 = await getCurrentUser(req, env);
     assert(user1 !== null);
     assert.strictEqual(d1Queries, 1, "First request must perform exactly 1 D1 query");
 
-    // Request 2 immediately: micro-cache hit, 0 D1 queries
+    // Request 2 immediately must recheck authorization, even with a legacy TTL setting
     const user2 = await getCurrentUser(req, env);
     assert(user2 !== null);
-    assert.strictEqual(d1Queries, 1, "Subsequent request within 30s must hit micro-cache (0 D1 queries)");
+    assert.strictEqual(d1Queries, 2, "Every request must read current authorization despite AUTH_CACHE_TTL_SEC");
 
-    console.log("  Passed: getSessionWithUser executes in 1 query and AUTH_CACHE_TTL_SEC prevents duplicate reads.");
+    console.log("  Passed: getSessionWithUser uses one fresh JOIN per request; legacy TTL cannot cache authorization.");
   }
 
-  console.log("\n>>> [TEST] All Session Last-Active, Quota Resilience & Micro-Cache tests passed successfully!\n");
+  console.log("\n>>> [TEST] All Session Last-Active, Quota Resilience & Fresh Authorization tests passed successfully!\n");
 }
 
 runTests().catch((err) => {

@@ -1,0 +1,11 @@
+{
+  "phase": "revoked-session",
+  "checks": [
+    {
+      "test": "warm session revocation immediate",
+      "status": 401,
+      "pass": true
+    }
+  ],
+  "pass": true
+}

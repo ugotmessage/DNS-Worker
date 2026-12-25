@@ -2,6 +2,7 @@ import { D1Database } from "@cloudflare/workers-types";
 import { Profile, ProfileSettings } from "../types";
 import { generateId, generateZBase32Token } from "../lib/auth";
 import { DEFAULT_FAIL_OPEN_UPSTREAM } from "../constants/presets";
+import { LEGACY_ACCESS_KEY_REGEX, STRONG_ACCESS_KEY_REGEX } from "../router/hybrid";
 
 export interface ProfileWithBloom extends Profile {
   list_bloom?: string;
@@ -33,8 +34,60 @@ interface RawKeyLookupRow {
   priority: number;
 }
 
+/** Minimal live identity for strict public DoH; never used as a credential cache. */
+export interface BoundAccessPointIdentity {
+  id: string;
+  access_point_id: string;
+  access_point_name: string;
+  unbound_access_point?: false;
+  isEmergencyFallback?: false;
+}
+
 export class ProfileModel {
   constructor(private db: D1Database) {}
+
+  /**
+   * Validate the AP token and its current binding on EVERY public DoH query.
+   * The general findByKey UNION/profile-key fallback is intentionally inapplicable
+   * here. An INNER JOIN rejects deleted profiles and unbound APs without fail-open.
+   * Strong 26-32 char tokens authorize from the live Access Point row.
+   * Legacy 5-12 char tokens additionally require a persisted grandfather snapshot
+   * whose AP/token/profile/owner still match; identity mutations permanently revoke eligibility.
+   * Profile settings/rules remain loaded by the normal policy pipeline.
+   */
+  async findBoundAccessPointByToken(token: string): Promise<BoundAccessPointIdentity | null> {
+    if (STRONG_ACCESS_KEY_REGEX.test(token)) {
+      return this.db.prepare(`
+        SELECT p.id, ap.id AS access_point_id, ap.name AS access_point_name
+        FROM access_points ap
+        INNER JOIN profiles p ON p.id = ap.profile_id
+        WHERE ap.token = ?
+        LIMIT 1
+      `).bind(token).first<BoundAccessPointIdentity>();
+    }
+
+    if (!LEGACY_ACCESS_KEY_REGEX.test(token)) {
+      return null;
+    }
+
+    return this.db.prepare(`
+      SELECT p.id, ap.id AS access_point_id, ap.name AS access_point_name
+      FROM legacy_bound_ap_tokens g
+      INNER JOIN access_points ap
+        ON ap.id = g.access_point_id
+       AND ap.token = g.token
+       AND ap.profile_id = g.profile_id
+       AND ap.owner_id = g.owner_id
+      INNER JOIN profiles p
+        ON p.id = g.profile_id
+       AND p.owner_id = g.owner_id
+      INNER JOIN users u
+        ON u.id = g.owner_id
+      WHERE g.token = ?
+        AND ap.profile_id IS NOT NULL
+      LIMIT 1
+    `).bind(token).first<BoundAccessPointIdentity>();
+  }
 
   // --- Core Profile Methods ---
   async getById(id: string): Promise<ProfileWithBloom | null> {
@@ -140,7 +193,7 @@ export class ProfileModel {
       .first();
 
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-      const apToken = generateZBase32Token(5);
+      const apToken = generateZBase32Token(26);
       const profileKey = profile.profile_key || apToken;
       
       const statements = [

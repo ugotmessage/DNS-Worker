@@ -27,6 +27,7 @@ import {
   HranaPipelineResponse
 } from '../src/lib/turso';
 import { runTursoMigrations, getTursoMigrationStats } from '../src/lib/turso/migrate';
+import { safeFetchRuntime, type SafeFetchFn } from '../src/utils/safeFetch';
 
 let passed = 0;
 let failed = 0;
@@ -153,12 +154,13 @@ async function runTestSuite(): Promise<void> {
 
   // Setup an in-memory SQLite backend inside an in-process fetch mock
   const originalFetch = globalThis.fetch;
+  const originalSafeFetch = safeFetchRuntime.fetch;
   const mockDb = new DatabaseSync(':memory:');
   let activeMockDb = mockDb;
   const TEST_TOKEN = 'secret-turso-token-12345';
   const mockServerUrl = 'https://mock-turso.example.com';
 
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : (input as Request).url;
     if (url.endsWith('/v2/pipeline')) {
       const headers = new Headers(init?.headers);
@@ -248,6 +250,8 @@ async function runTestSuite(): Promise<void> {
 
     return new Response(null, { status: 404 });
   }) as any;
+  globalThis.fetch = mockFetch;
+  safeFetchRuntime.fetch = mockFetch as SafeFetchFn;
 
   const tursoClient = createTursoClient(mockServerUrl, TEST_TOKEN);
 
@@ -377,6 +381,7 @@ async function runTestSuite(): Promise<void> {
     fullMockDb.close();
   } finally {
     globalThis.fetch = originalFetch;
+    safeFetchRuntime.fetch = originalSafeFetch;
     mockDb.close();
   }
 

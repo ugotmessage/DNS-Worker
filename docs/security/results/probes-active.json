@@ -1,0 +1,116 @@
+{
+  "phase": "active",
+  "checks": [
+    {
+      "test": "public rejects management /",
+      "status": 404,
+      "pass": true
+    },
+    {
+      "test": "public rejects management /api/auth/config",
+      "status": 404,
+      "pass": true
+    },
+    {
+      "test": "public rejects management /assets/app.js",
+      "status": 404,
+      "pass": true
+    },
+    {
+      "test": "public rejects management /setup.sh",
+      "status": 404,
+      "pass": true
+    },
+    {
+      "test": "Access missing /",
+      "status": 403,
+      "pass": true
+    },
+    {
+      "test": "Access missing /api/auth/config",
+      "status": 403,
+      "pass": true
+    },
+    {
+      "test": "Access missing /assets/app.js",
+      "status": 403,
+      "pass": true
+    },
+    {
+      "test": "Access missing /api/admin/runtime",
+      "status": 403,
+      "pass": true
+    },
+    {
+      "test": "Access missing /api/ws",
+      "status": 403,
+      "pass": true
+    },
+    {
+      "test": "Access wrongAudience",
+      "status": 403,
+      "pass": true
+    },
+    {
+      "test": "Access expired",
+      "status": 403,
+      "pass": true
+    },
+    {
+      "test": "Access signature tampered",
+      "status": 403,
+      "pass": true
+    },
+    {
+      "test": "signed Access config",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "test": "Access alone cannot administer",
+      "status": 401,
+      "pass": true
+    },
+    {
+      "test": "Access plus fresh app session",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "test": "unknown host",
+      "status": 404,
+      "pass": true
+    },
+    {
+      "test": "unknown strong AP",
+      "status": 404,
+      "pass": true
+    },
+    {
+      "test": "weak legacy token",
+      "status": 404,
+      "pass": true
+    },
+    {
+      "test": "authorized block GET",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "test": "authorized block POST",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "test": "authorized pass GET",
+      "status": 200,
+      "pass": true
+    },
+    {
+      "test": "authorized pass POST",
+      "status": 200,
+      "pass": true
+    }
+  ],
+  "pass": true
+}

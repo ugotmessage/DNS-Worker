@@ -14,6 +14,7 @@ import { UserModel } from "../src/models/user";
 import { NodeD1Database, runMigrations } from "../src/serverfull/db";
 import { hashPassword } from "../src/utils/crypto";
 import type { Env, User, ExecutionContext } from "../src/types";
+import { getAccessFixture } from "./helpers/accessFixture";
 
 class MockCache {
   private store = new Map<string, Response>();
@@ -54,14 +55,18 @@ async function runMaxUsersTestSuite(): Promise<void> {
 
   const userModel = new UserModel(db, env);
   const settingsModel = new SystemSettingsModel(db);
+  const accessFixture = await getAccessFixture();
+  accessFixture.applyEnv(env);
+  const restoreJwksFetch = accessFixture.installJwksFetchStub();
+
+  try {
 
   console.log("\n[1] Testing UserModel.count() and isEmpty()");
   assert.strictEqual(await userModel.count(), 0, "Initial user count must be 0");
   assert.strictEqual(await userModel.isEmpty(), true, "Initial user DB must be empty");
 
   console.log("\n[2] Testing Initial Admin Registration Bootstrap");
-  // Empty DB bootstrap: Registering the first user (Admin) must succeed even if MAX_USERS is configured
-  const regReq1 = new Request("http://localhost/api/auth/register", {
+  const unsignedAdminReq = new Request("http://localhost/api/auth/register", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -74,12 +79,52 @@ async function runMaxUsersTestSuite(): Promise<void> {
       password: "Password12345!"
     })
   });
+  const unsignedAdminRes = await handleAuthRegisterRequest(unsignedAdminReq, env);
+  assert.strictEqual(unsignedAdminRes.status, 403, "Unsigned first-admin bootstrap must be denied");
+  assert.strictEqual(await unsignedAdminRes.text(), "registration_disabled");
+
+  // Empty DB bootstrap: Registering the first user (Admin) must succeed even if MAX_USERS is configured
+  const regReq1 = await accessFixture.authenticateRequest(new Request("http://localhost/api/auth/register", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "CF-Connecting-IP": "1.2.3.4",
+      "CF-IPLatitude": "37.7749",
+      "CF-IPLongitude": "-122.4194"
+    },
+    body: JSON.stringify({
+      username: "admin_user",
+      password: "Password12345!"
+    })
+  }), env);
   const regRes1 = await handleAuthRegisterRequest(regReq1, env);
   assert.strictEqual(regRes1.status, 200, `First admin registration should succeed: status=${regRes1.status}`);
   assert.strictEqual(await userModel.count(), 1, "User count should be 1 after admin registration");
   assert.strictEqual(await userModel.isEmpty(), false, "Database is no longer empty");
 
   console.log("\n[3] Testing Public Registration below MAX_USERS");
+  await settingsModel.set("registration_enabled", "true");
+  SystemSettingsModel.clearMemoryCache();
+
+  await settingsModel.set("registration_enabled", "false");
+  const closedSignupRes = await handleAuthRegisterRequest(new Request("http://localhost/api/auth/register", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "CF-Connecting-IP": "1.2.3.40",
+      "CF-IPLatitude": "37.7749",
+      "CF-IPLongitude": "-122.4194"
+    },
+    body: JSON.stringify({
+      username: "closed_user",
+      password: "Password12345!"
+    })
+  }), env);
+  assert.strictEqual(closedSignupRes.status, 403, "Closed registration must deny subsequent signup");
+  assert.strictEqual(await closedSignupRes.text(), "registration_disabled");
+  await settingsModel.set("registration_enabled", "true");
+  SystemSettingsModel.clearMemoryCache();
+
   // User 2: Should succeed as MAX_USERS is 2
   const regReq2 = new Request("http://localhost/api/auth/register", {
     method: "POST",
@@ -162,6 +207,8 @@ async function runMaxUsersTestSuite(): Promise<void> {
   assert.strictEqual(updatedMaxUsers, "5", "system_settings.max_users must be updated to 5");
 
   console.log("\n[8] Testing Registration and Config after Quota Increase");
+  await settingsModel.set("registration_enabled", "true");
+  SystemSettingsModel.clearMemoryCache();
   const configRes2 = await handleAuthConfigRequest(configReq, env);
   const configJson2 = await configRes2.json() as any;
   assert.strictEqual(configJson2.max_users, 5, "max_users should now be 5");
@@ -201,6 +248,9 @@ async function runMaxUsersTestSuite(): Promise<void> {
   console.log("\n================================================================");
   console.log(">>> ALL MAX_USERS TESTS PASSED SUCCESSFULLY!                    ");
   console.log("================================================================\n");
+  } finally {
+    restoreJwksFetch();
+  }
 }
 
 runMaxUsersTestSuite().catch((err: unknown) => {

@@ -4,9 +4,10 @@ import {
   buildDnsQueryVariantKey,
   computeDnsCacheKey,
   MAX_DNS_CACHE_TTL_SEC,
+  getDnsCacheGeneration,
   setCachedDnsEntry
 } from "../cache";
-import { enqueueLog, hasProfileE2eeConfigured } from "../logBatcher";
+import { enqueueLog, getProfileLogPublicKey } from "../logBatcher";
 import { UpstreamHttpError, ParsedDNSAnswerRecord } from "./types";
 
 /**
@@ -21,7 +22,7 @@ import { UpstreamHttpError, ParsedDNSAnswerRecord } from "./types";
  * @param effectiveReason - Resolution reason note.
  * @param parsedAnswers - Decoded DNS answer records.
  * @param answer - Raw wire-format DNS answer.
- * @param minTTL - Minimum TTL across answers (bounded between 10 and 3600 seconds).
+ * @param minTTL - Conservative cache lifetime derived from wire TTLs (zero means no cache).
  * @param rawUpstreamUrl - Upstream URL or stamp string.
  * @param ecs - Normalized ECS string if applied.
  */
@@ -37,9 +38,37 @@ export function recordSuccessAndCache(
   minTTL: number,
   rawUpstreamUrl: string,
   ecs?: string,
-  upstreamProtocol?: string
+  upstreamProtocol?: string,
+  cacheResult = true
 ): void {
   const clientIp = request.headers.get("CF-Connecting-IP") || "127.0.0.1";
+  const receivedAt = Date.now();
+  const resolutionLatency = receivedAt - context.startTime;
+  // Capture request bytes before the handler's finally block zeroizes query.raw.
+  const cacheVariant = cacheResult ? buildDnsQueryVariantKey(request, query.raw) : "";
+  const generation = getDnsCacheGeneration();
+  if (cacheResult && minTTL > 0 && Number(settings.log_retention_days) !== 0) {
+    context.ctx.waitUntil((async () => {
+      try {
+        // Fail closed on key lookup errors; never cache E2EE plaintext answers.
+        if (await getProfileLogPublicKey(context.env.DB, context.profileId)) return;
+        const cacheKey = await computeDnsCacheKey(context.profileId, query.name, query.type, cacheVariant);
+        if (getDnsCacheGeneration() !== generation) return;
+        const ttl = Math.min(minTTL, MAX_DNS_CACHE_TTL_SEC);
+        const pauseExpiry = settings.pause_filtering?.enabled && settings.pause_filtering.expires_at > 0
+          ? settings.pause_filtering.expires_at * 1000 : Infinity;
+        const expiresAt = Math.min(receivedAt + ttl * 1000, pauseExpiry);
+        const rcode = answer.length >= 12 ? answer[3] & 15 : -1;
+        if (expiresAt > Date.now() && (rcode === 0 || rcode === 3)) {
+          setCachedDnsEntry(cacheKey, {
+            profileId: context.profileId, answer, ttl, action, reason: effectiveReason,
+            expiresAt, cachedAt: receivedAt, upstream: rawUpstreamUrl, ecs, upstreamProtocol
+          });
+        }
+      } catch { /* Key/config uncertainty must skip caching; logs run independently. */ }
+    })());
+  }
+
 
   context.ctx.waitUntil(
     (async () => {
@@ -76,7 +105,7 @@ export function recordSuccessAndCache(
         }
 
         const clientCountry = await clientCountryPromise;
-        const latency = Date.now() - context.startTime;
+        const latency = resolutionLatency;
         enqueueLog(
           {
             profile_id: context.profileId,
@@ -104,37 +133,7 @@ export function recordSuccessAndCache(
           context.ctx
         );
 
-        const rcode = answer.length >= 12 ? answer[3] & 0x0f : -1;
-        const isZeroRetention = Number(settings.log_retention_days) === 0;
-        const hasE2ee = await hasProfileE2eeConfigured(context.env.DB, context.profileId);
 
-        // Zero-retention and E2EE profiles skip Worker in-memory DNS caching completely
-        if (!isZeroRetention && !hasE2ee) {
-          const maxCacheTtlSec = Math.max(
-            1,
-            Math.min(minTTL, MAX_DNS_CACHE_TTL_SEC)
-          );
-          const pauseExpiresMs =
-            settings.pause_filtering?.enabled &&
-            settings.pause_filtering?.expires_at &&
-            settings.pause_filtering.expires_at > 0
-              ? settings.pause_filtering.expires_at * 1000
-              : Infinity;
-          const cacheExpiresAt = Math.min(Date.now() + maxCacheTtlSec * 1000, pauseExpiresMs);
-
-          if (answer.length >= 12 && cacheExpiresAt > Date.now() && (rcode === 0 || rcode === 3)) {
-            const cacheVariant = buildDnsQueryVariantKey(request, query.raw);
-            const cacheKey = await computeDnsCacheKey(context.profileId, query.name, query.type, cacheVariant);
-            setCachedDnsEntry(cacheKey, {
-              profileId: context.profileId,
-              answer,
-              ttl: maxCacheTtlSec,
-              action,
-              reason: effectiveReason,
-              expiresAt: cacheExpiresAt
-            });
-          }
-        }
       } catch {
         // Ignore non-critical background caching errors
       }

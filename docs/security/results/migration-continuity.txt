@@ -1,0 +1,5 @@
+10001:10001 700 /data
+10001:10001 600 /data/dns_worker.sqlite
+10001:10001 600 /data/.jwt_secret
+10001:10001 700 /data/snapshots
+10001:10001 600 /data/snapshots/synthetic-encrypted.json

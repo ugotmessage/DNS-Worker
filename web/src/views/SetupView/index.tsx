@@ -7,7 +7,7 @@ import { setSystemTimeZone } from "../../utils/date";
 
 import type { SetupViewProps, ClientInfo } from "./types";
 import { useIsMobile } from "../../hooks/useIsMobile";
-import { useDeploymentMode, getDisplayOrigin, getDisplayHostname } from "../../hooks/useDeploymentMode";
+import { useDeploymentMode, getDohOrigin } from "../../hooks/useDeploymentMode";
 import { SetupHeader } from "./components/SetupHeader";
 import { VerifyConnectionCard } from "./components/VerifyConnectionCard";
 import { AccessPointCard } from "./components/AccessPointCard";
@@ -30,8 +30,8 @@ import { subscribeWebMcpDataChanged } from "../../webmcp";
 export const SetupView: React.FC<SetupViewProps> = ({ profiles, toasterRef }) => {
   const isMobile = useIsMobile();
   const { isServerfull, isDemoMode, demoDomain } = useDeploymentMode();
-  const displayOrigin = getDisplayOrigin(isDemoMode, demoDomain);
-  const displayHostname = getDisplayHostname(isDemoMode, demoDomain);
+  const displayOrigin = getDohOrigin(isDemoMode, demoDomain);
+  const displayHostname = new URL(displayOrigin || window.location.origin).hostname;
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -218,7 +218,7 @@ export const SetupView: React.FC<SetupViewProps> = ({ profiles, toasterRef }) =>
         .then((loc) => setEdgeLocation(loc))
         .catch((e) => console.warn("Failed fetching domain geo location:", e));
 
-      const siteHost = window.location.hostname || "";
+      const siteHost = new URL(getDohOrigin(isDemoMode, demoDomain) || window.location.origin).hostname;
       if (siteHost && siteHost !== "localhost") {
         resolveDomainDnsIps(siteHost)
           .then((ips) => {
@@ -265,7 +265,7 @@ export const SetupView: React.FC<SetupViewProps> = ({ profiles, toasterRef }) =>
     } finally {
       setIsVerifying(false);
     }
-  }, [isServerfull]);
+  }, [isServerfull, isDemoMode, demoDomain]);
 
   useEffect(() => {
     void handleVerify(activeAp?.profile_id || null);

@@ -17,6 +17,7 @@ export interface DnsWorkerConfig {
   isTurso?: boolean;
   isDemoMode?: boolean;
   demoDomain?: string;
+  publicDohOrigin?: string;
 }
 
 declare global {

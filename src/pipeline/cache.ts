@@ -12,6 +12,10 @@ export interface DnsCacheEntry {
   action: "PASS";
   reason?: string;
   expiresAt: number;
+  cachedAt?: number;
+  upstream?: string;
+  ecs?: string;
+  upstreamProtocol?: string;
 }
 
 export interface ConfigCacheEntry {
@@ -115,6 +119,8 @@ export const dnsCache = new SizeCappedMap<string, DnsCacheEntry>(
 );
 
 let lastDnsSweepAt = 0;
+let dnsCacheGeneration = 0;
+export function getDnsCacheGeneration(): number { return dnsCacheGeneration; }
 
 const CACHE_KEY_TEXT_ENCODER = new TextEncoder();
 
@@ -173,7 +179,11 @@ export function buildDnsQueryVariantKey(request: Request, queryRaw: Uint8Array):
     const parts = clientIp.split(":").slice(0, 3);
     if (parts.length > 0) ecsBucket = `${parts.join(":")}::/48`;
   }
-  return `${cdFlag}:${hasAr}:${ecsBucket}`;
+  // Preserve all query semantics (including DO, EDNS options and QCLASS).
+  // Exclude only transaction ID. This string is immediately hashed, never stored
+  // as a plaintext cache key; the caller must capture it before query zeroization.
+  const wire = Array.from(queryRaw.subarray(2), b => b.toString(16).padStart(2, "0")).join("");
+  return `${cdFlag}:${hasAr}:${ecsBucket}:${wire}`;
 }
 
 /**
@@ -269,6 +279,7 @@ export function setCachedDnsEntry(cacheKey: string, entry: DnsCacheEntry, now: n
   }
   dnsCache.set(cacheKey, {
     ...entry,
+    cachedAt: entry.cachedAt ?? now,
     answer: new Uint8Array(entry.answer),
   });
 }
@@ -452,6 +463,7 @@ export async function clearLocalProfileCache(
   clearBloom: boolean = true,
   clearL2: boolean = true
 ): Promise<void> {
+  dnsCacheGeneration++;
   configCache.delete(profileId);
   adguardMemoryMap.delete(profileId);
   if (clearBloom) {

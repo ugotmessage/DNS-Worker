@@ -1,0 +1,121 @@
+{
+  "app_image": "dns-worker-security-lab:20261216",
+  "cleanup": {
+    "errors": [],
+    "pass": true
+  },
+  "guard_image": "dns-worker-security-guard-lab:20261216",
+  "pass": true,
+  "port": 18080,
+  "project": "dwpsecci49942439977",
+  "skip_build": false,
+  "steps": [
+    {
+      "compose": true,
+      "name": "tools",
+      "pass": true
+    },
+    {
+      "name": "fresh-resources",
+      "pass": true
+    },
+    {
+      "created": true,
+      "name": "fixture",
+      "pass": true
+    },
+    {
+      "name": "lab-files",
+      "pass": true
+    },
+    {
+      "built": true,
+      "name": "images",
+      "pass": true
+    },
+    {
+      "name": "compose-create",
+      "pass": true,
+      "volumes": 3
+    },
+    {
+      "data_uid": 0,
+      "name": "legacy-root-volumes",
+      "pass": true
+    },
+    {
+      "app_status": "exited",
+      "health": "unhealthy",
+      "name": "root-volume-preflight-fail",
+      "pass": true
+    },
+    {
+      "name": "migration",
+      "pass": true
+    },
+    {
+      "encrypted_rows": 1,
+      "jwt_secret_hash": "93a35ebaa7797cfc6cb4a34e85ce74b20beb1906e4815a7a7ae3f57ddc4e78b6",
+      "name": "migration-integrity",
+      "pass": true,
+      "snapshot_hash": "5f5a83a885f1067d9a9108680e374dd7279b1e68e06dcb28d9a25ce85cfb77d4",
+      "sqlite_hash": "5220ada827e4666bcb4a101febf3da77e2f57fdbda1e2bd36e96b1d0c83e739b"
+    },
+    {
+      "app": {
+        "caps": "0",
+        "nnp": "1",
+        "uid": "10001"
+      },
+      "guard": {
+        "caps": "0",
+        "nnp": "1",
+        "uid": "10001"
+      },
+      "marker_ready": true,
+      "name": "healthy-runtimes",
+      "pass": true,
+      "published_loopback": true,
+      "readonly": true
+    },
+    {
+      "canary": {
+        "caps": "0",
+        "nnp": "1",
+        "uid": "10001"
+      },
+      "helper_control": true,
+      "host_bridge_reachable": true,
+      "host_loopback_unpublished": true,
+      "name": "canary",
+      "pass": true,
+      "positive_control": true
+    },
+    {
+      "name": "egress",
+      "pass": true,
+      "probes": 10
+    },
+    {
+      "active_checks": 22,
+      "logs_after_active": 1,
+      "logs_after_cache_hit": 5,
+      "logs_before": 0,
+      "name": "http-revoke",
+      "pass": true,
+      "restored_status": 200,
+      "revoked_ap_checks": 1,
+      "revoked_session_checks": 1
+    },
+    {
+      "name": "db-error-503",
+      "pass": true,
+      "status": 503
+    },
+    {
+      "exit": 1,
+      "name": "negative-no-marker",
+      "pass": true
+    }
+  ]
+}

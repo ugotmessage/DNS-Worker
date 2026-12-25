@@ -1,0 +1,11 @@
+{
+  "phase": "revoked-ap",
+  "checks": [
+    {
+      "test": "warm cache cannot bypass AP revocation",
+      "status": 404,
+      "pass": true
+    }
+  ],
+  "pass": true
+}

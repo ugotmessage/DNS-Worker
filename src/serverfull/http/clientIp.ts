@@ -6,22 +6,12 @@
 import { createCidrMatcher, ipInCidr, isIPv4, isIPv6 } from '../../utils/cidr';
 import { isCloudflareIp } from '../../utils/ech/cloudflareIp';
 
-/**
- * Loopback, RFC 1918 private network (Docker bridge / LAN / VPC), link-local, and IPv6 ULA ranges
- * trusted as local reverse proxy hops.
- */
-const LOCAL_PROXY_CIDRS: readonly string[] = [
-  '127.0.0.0/8',
-  '10.0.0.0/8',
-  '172.16.0.0/12',
-  '192.168.0.0/16',
-  '169.254.0.0/16',
-  '::1/128',
-  'fc00::/7',
-  'fe80::/10',
-];
-
-const isLocalProxyNetwork: (ip: string) => boolean = createCidrMatcher(LOCAL_PROXY_CIDRS);
+// Used only to select a public client address from an already trusted proxy chain.
+// Membership does not authorize forwarding headers from the socket itself.
+const isLocalProxyNetwork = createCidrMatcher([
+  '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
+  '169.254.0.0/16', '::1/128', 'fc00::/7', 'fe80::/10',
+]);
 
 /**
  * Normalizes and validates an IP candidate string into a clean IPv4 or IPv6 address.
@@ -86,7 +76,7 @@ function isTrustedForwarderHop(ip: string, trustedProxies?: string | string[]): 
 
 /**
  * Checks whether an inbound TCP socket remote address belongs to a trusted reverse proxy hop
- * (loopback, private/local network, Cloudflare CDN/Proxy CIDRs, or explicitly configured `TRUSTED_PROXIES`).
+ * (loopback, Cloudflare CDN/Proxy CIDRs, or explicitly configured `TRUSTED_PROXIES`).
  *
  * @param socketRemoteAddress - Raw Node.js socket remote address.
  * @param trustedProxies - Optional list or comma-separated string of trusted proxy IPs/CIDRs.
@@ -98,14 +88,14 @@ export function isTrustedProxySocket(
 ): boolean {
   const socketIp = sanitizeClientIp(socketRemoteAddress);
   if (!socketIp) return false;
-  if (isLocalProxyNetwork(socketIp)) return true;
+  if (socketIp === '127.0.0.1' || socketIp === '::1') return true;
   if (isCloudflareIp(socketIp)) return true;
   return isTrustedProxyIp(socketIp, trustedProxies);
 }
 
 /**
  * Resolves the real client IP address from proxy headers (`CF-Connecting-IP`, `True-Client-IP`, `X-Real-IP`, `X-Forwarded-For`)
- * only when connecting through a trusted reverse proxy (loopback, private network, Cloudflare proxy edge, or `TRUSTED_PROXIES`).
+ * only when connecting through a trusted reverse proxy (loopback, Cloudflare proxy edge, or `TRUSTED_PROXIES`).
  * If an outer header (e.g. `CF-Connecting-IP`) was overwritten by a downstream proxy with a Cloudflare/proxy hop IP while
  * `True-Client-IP`, `X-Real-IP`, or `X-Forwarded-For` still holds a non-proxy client IP, the real client IP is preferred.
  * If the connection arrives directly from an untrusted public Internet address, proxy headers are ignored to prevent spoofing (SEC-01).

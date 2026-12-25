@@ -7,6 +7,7 @@ import { Env } from '../types';
 import { DatabaseServiceType, TursoHealthResult, isTursoConfigured, verifyTursoConnection } from '../lib/turso';
 import { isUsableJwtSecret } from '../lib/jwt';
 import { getDemoDomain, isDemoMode } from '../lib/demoConfig';
+import { hybridOrigins } from './hybrid';
 
 export interface DbConfigStatus {
   isDbMissing: boolean;
@@ -130,6 +131,7 @@ export async function buildRuntimeConfigJson(
 
   try {
     const demoMode = isDemoMode(env);
+    const hybrid = hybridOrigins(env);
     return JSON.stringify({
       nonce: runtimeCtx.nonce,
       isDbMissing,
@@ -142,7 +144,8 @@ export async function buildRuntimeConfigJson(
       isTurso: runtimeCtx.dbService === 'Turso',
       mode: runtimeCtx.isServerfull ? 'serverfull' : 'cloudflare',
       isDemoMode: demoMode,
-      demoDomain: demoMode ? getDemoDomain(env) : undefined
+      demoDomain: demoMode ? getDemoDomain(env) : undefined,
+      publicDohOrigin: hybrid?.doh
     });
   } catch {
     return '{}';

@@ -216,6 +216,13 @@ export function createHttpRequestHandler(
         }
       });
 
+      // Bun does not infer a MIME header for every Fetch Response when this
+      // Node HTTP adapter streams its body manually. Untyped error bodies can
+      // otherwise be treated as downloads by browsers; never label them HTML.
+      if (response.status >= 400 && response.body && !res.hasHeader('Content-Type')) {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      }
+
       if (rawCookies.length > 0) {
         // Over plain HTTP (non-TLS), browsers reject cookies marked with 'Secure' (RFC 6265bis).
         // Adapt outgoing cookies by stripping '; Secure' when accessed over plain http.

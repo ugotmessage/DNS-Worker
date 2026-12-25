@@ -4,7 +4,7 @@ import { Trash2, Edit2, RefreshCw, Copy, Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AccessPoint, Profile } from "../../../types/auth";
 import { formatDateTime } from "../../../utils/date";
-import { useDeploymentMode, getDisplayOrigin } from "../../../hooks/useDeploymentMode";
+import { useDeploymentMode, getDohOrigin } from "../../../hooks/useDeploymentMode";
 import { MinimalSelect } from "../../../components/MinimalSelect";
 import { DeviceTypeSelect } from "../../../components/DeviceTypeSelect";
 import { DeviceTypeEmblem } from "../../../components/DeviceTypeEmblem";
@@ -50,7 +50,7 @@ export const AccessPointSection: React.FC<AccessPointSectionProps> = ({
 }) => {
   const { t } = useTranslation();
   const { isDemoMode, demoDomain } = useDeploymentMode();
-  const displayOrigin = getDisplayOrigin(isDemoMode, demoDomain);
+  const displayOrigin = getDohOrigin(isDemoMode, demoDomain);
   const currentDeviceType = ap.device_type || DEFAULT_ACCESS_POINT_DEVICE_TYPE;
 
   return (

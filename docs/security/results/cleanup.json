@@ -1,0 +1,11 @@
+{
+  "pass": true,
+  "isolated_project": "dwpsec20261216",
+  "owned_containers_network_and_volumes_removed": true,
+  "synthetic_credentials_and_private_backup_removed": true,
+  "production_image_unchanged": "sha256:8aa5a04ef8667fdfb44275743d073a94e1fd1cc5f751b7ebd8b3beb2bd4a9951",
+  "production_started_unchanged": "2026-12-15T11:58:21.686305685Z",
+  "production_health": "healthy",
+  "production_restart_count": 0,
+  "main_unchanged": "a3e06489b017d79a73d2e77266ef0693c41b6756"
+}

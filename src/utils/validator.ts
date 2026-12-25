@@ -92,7 +92,7 @@ export const PROFILE_NAME_REGEX = /^(?!\s+$)[^\p{Cc}]{1,30}$/u;
  * Access key validation regular expression.
  * Requirements: 5-12 characters, containing only letters and numbers (supporting 5-char z-base-32 tokens).
  */
-export const ACCESS_KEY_REGEX = /^[a-zA-Z0-9]{5,12}$/;
+export const ACCESS_KEY_REGEX = /^(?:[a-zA-Z0-9]{5,12}|[a-zA-Z0-9]{26,32})$/;
 
 /**
  * TOTP token validation regular expression.

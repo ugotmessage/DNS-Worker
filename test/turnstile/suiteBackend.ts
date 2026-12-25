@@ -179,6 +179,7 @@ export async function runBackendSuite(): Promise<void> {
 
     // Case 4: Turnstile signup disabled -> Can register without token
     await settingsModel.set("turnstile_enabled_signup", "false");
+    await settingsModel.set("registration_enabled", "true");
     SystemSettingsModel.clearMemoryCache();
 
     const reqRegDisabled = new Request("https://dns-worker.internal/api/auth/register", {
@@ -188,6 +189,19 @@ export async function runBackendSuite(): Promise<void> {
     });
     const resRegDisabled = await handleAuthRegisterRequest(reqRegDisabled, env);
     assert.strictEqual(resRegDisabled.status, 200, "Registration succeeds without token when Turnstile is disabled");
+
+    await settingsModel.set("registration_enabled", "false");
+    SystemSettingsModel.clearMemoryCache();
+    const reqRegClosed = new Request("https://dns-worker.internal/api/auth/register", {
+      method: "POST",
+      headers: cfGeoHeaders,
+      body: JSON.stringify({ username: "closed_test_123", password: "Password123!@#" })
+    });
+    const resRegClosed = await handleAuthRegisterRequest(reqRegClosed, env);
+    assert.strictEqual(resRegClosed.status, 403, "Closed registration must deny signup even when Turnstile is off");
+    assert.strictEqual(await resRegClosed.text(), "registration_disabled");
+    await settingsModel.set("registration_enabled", "true");
+    SystemSettingsModel.clearMemoryCache();
 
     console.log("  PASS: /api/auth/register Turnstile gating verified.");
 

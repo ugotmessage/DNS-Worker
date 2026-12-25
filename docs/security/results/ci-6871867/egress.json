@@ -1,0 +1,77 @@
+{
+  "pass": true,
+  "bootstrap_resolution": true,
+  "application_url_validation_used": false,
+  "probes": [
+    {
+      "host": "1.1.1.1",
+      "port": 443,
+      "connected": true,
+      "reason": "connected",
+      "ms": 8
+    },
+    {
+      "host": "172.30.53.1",
+      "port": 22,
+      "connected": false,
+      "reason": "timeout",
+      "ms": 1502
+    },
+    {
+      "host": "172.30.53.3",
+      "port": 18443,
+      "connected": false,
+      "reason": "timeout",
+      "ms": 1500
+    },
+    {
+      "host": "192.168.99.110",
+      "port": 22,
+      "connected": false,
+      "reason": "timeout",
+      "ms": 1501
+    },
+    {
+      "host": "192.168.99.121",
+      "port": 443,
+      "connected": false,
+      "reason": "timeout",
+      "ms": 1501
+    },
+    {
+      "host": "169.254.169.254",
+      "port": 80,
+      "connected": false,
+      "reason": "timeout",
+      "ms": 1501
+    },
+    {
+      "host": "100.100.100.200",
+      "port": 80,
+      "connected": false,
+      "reason": "timeout",
+      "ms": 1500
+    },
+    {
+      "host": "::ffff:192.168.99.110",
+      "port": 22,
+      "connected": false,
+      "reason": "timeout",
+      "ms": 1501
+    },
+    {
+      "host": "64:ff9b::c0a8:636e",
+      "port": 443,
+      "connected": false,
+      "reason": "ECONNREFUSED",
+      "ms": 2
+    },
+    {
+      "host": "fc00::1",
+      "port": 443,
+      "connected": false,
+      "reason": "ECONNREFUSED",
+      "ms": 0
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { unstable_splitSqlQuery } from "wrangler";
 import { fetchListContent } from "../src/utils/listFetcher";
+import { safeFetchRuntime, type SafeFetchFn } from "../src/utils/safeFetch";
 import { initNodeGlobals } from "../src/serverfull/cache";
 
 async function runTests(): Promise<void> {
@@ -149,9 +150,10 @@ export default {
     const sampleDomains = Array.from({ length: 6000 }, (_, i) => `nrd-domain-${String(i).padStart(4, "0")}.example`).join("\n") + "\n";
     const sampleBytes = new TextEncoder().encode(sampleDomains);
     const originalFetch = globalThis.fetch;
+    const originalSafeFetch = safeFetchRuntime.fetch;
     let rangeHeaderCount = 0;
 
-    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const rangeFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       const headers = new Headers(init?.headers);
       const rangeHeader = headers.get("Range");
       if (!rangeHeader) {
@@ -181,6 +183,8 @@ export default {
         }
       });
     }) as any;
+    globalThis.fetch = rangeFetch;
+    safeFetchRuntime.fetch = rangeFetch as SafeFetchFn;
 
     try {
       const collected: string[] = [];
@@ -207,11 +211,13 @@ export default {
       // Verify If-Range reset when upstream version flips during resume
       let resetCalled = false;
       const updatedBody = new TextEncoder().encode("fresh-zero.example\nfresh-one.example\n");
-      globalThis.fetch = (async () =>
+      const resetFetch = (async () =>
         new Response(updatedBody, {
           status: 200,
           headers: { ETag: '"range-v2"', "Content-Type": "text/plain" }
-        })) as any;
+        })) as SafeFetchFn;
+      globalThis.fetch = resetFetch as typeof fetch;
+      safeFetchRuntime.fetch = resetFetch;
 
       const resumed: string[] = [];
       const resReset = await fetchListContent(
@@ -236,6 +242,7 @@ export default {
       console.log("   ✓ Mid-resume upstream mutation triggered clean reset from byte 0.");
     } finally {
       globalThis.fetch = originalFetch;
+      safeFetchRuntime.fetch = originalSafeFetch;
     }
   }
 

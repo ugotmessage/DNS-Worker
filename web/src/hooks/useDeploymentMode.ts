@@ -73,6 +73,13 @@ export function getDisplayOrigin(isDemoMode?: boolean, demoDomain?: string): str
   return typeof window !== "undefined" ? window.location.origin : "";
 }
 
+/** Public endpoint origin, independent of the dashboard host in hybrid mode. */
+export function getDohOrigin(isDemoMode?: boolean, demoDomain?: string): string {
+  const fallback = getDisplayOrigin(isDemoMode, demoDomain);
+  if (isDemoMode || typeof window === 'undefined') return fallback;
+  return window.DNS_WORKER_CONFIG?.publicDohOrigin || fallback;
+}
+
 /**
  * Returns the UI display host (`demoDomain` in Demo Mode, otherwise `window.location.host || window.location.hostname`).
  */

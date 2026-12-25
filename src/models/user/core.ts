@@ -167,7 +167,7 @@ export class UserCoreModel {
   async createAtomic(
     user: CreateUserOptions,
     maxUsers: number = 0
-  ): Promise<"created" | "admin_exists" | "max_users_reached"> {
+  ): Promise<"created" | "admin_exists" | "max_users_reached" | "registration_disabled"> {
     const now = Math.floor(Date.now() / 1000);
     const hasPasswordFlag = user.hasPassword === false ? 0 : 1;
     if (user.role === "admin") {
@@ -190,30 +190,22 @@ export class UserCoreModel {
       return (result.meta?.changes ?? 0) > 0 ? "created" : "admin_exists";
     }
 
-    if (maxUsers > 0) {
-      const result = await this.db.prepare(
-        "INSERT INTO users (id, username, hashed_password, role, created_at, timezone, locale, invite_code, has_password, password_version) " +
-        "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM users) < ?"
-      ).bind(
-        user.id,
-        user.username,
-        user.passwordHash,
-        user.role,
-        now,
-        user.timezone || null,
-        user.locale || 'en-US',
-        user.inviteCode || null,
-        hasPasswordFlag,
-        user.passwordVersion ?? 3,
-        maxUsers
-      ).run();
-      if (!result.success) throw new Error("Failed to create user");
-      return (result.meta?.changes ?? 0) > 0 ? "created" : "max_users_reached";
-    }
-
-    const ok = await this.create(user);
-    if (!ok) throw new Error("Failed to create user");
-    return "created";
+    // Check the registration switch in the INSERT itself: a stale precheck must
+    // never admit a signup after an administrator has closed registration.
+    const result = await this.db.prepare(
+      "INSERT INTO users (id, username, hashed_password, role, created_at, timezone, locale, invite_code, has_password, password_version) " +
+      "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? " +
+      "WHERE EXISTS (SELECT 1 FROM system_settings WHERE key = 'registration_enabled' AND value = 'true') " +
+      "AND (? <= 0 OR (SELECT COUNT(*) FROM users) < ?)"
+    ).bind(
+      user.id, user.username, user.passwordHash, user.role, now,
+      user.timezone || null, user.locale || 'en-US', user.inviteCode || null,
+      hasPasswordFlag, user.passwordVersion ?? 3, maxUsers, maxUsers
+    ).run();
+    if (!result.success) throw new Error("Failed to create user");
+    if ((result.meta?.changes ?? 0) > 0) return "created";
+    const setting = await this.db.prepare("SELECT value FROM system_settings WHERE key = 'registration_enabled'").first<{ value: string }>();
+    return setting?.value === 'true' ? "max_users_reached" : "registration_disabled";
   }
 
   /**

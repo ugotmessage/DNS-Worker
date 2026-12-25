@@ -1,39 +1,122 @@
-name: Upstream Sync
-
-permissions:
-  contents: write
+name: Upstream Review Sync
 
 on:
   schedule:
-    - cron: "42 */6 * * *" 
+    - cron: "42 */6 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: upstream-review-sync
+  cancel-in-progress: false
+
 jobs:
-  sync_latest_from_upstream:
-    name: Sync latest commits from upstream repo
+  open_review_pr:
+    name: Open review-only upstream update PR
+    if: github.repository != 'Oppidi/DNS-Worker'
     runs-on: ubuntu-latest
-    if: ${{ github.event.repository.fork }}
-
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
-      # Step 1: run a standard checkout action
-      - name: Checkout target repo
-        uses: actions/checkout@v7
-
-      # Step 2: run the sync action
-      - name: Sync upstream changes
-        id: sync
-        uses: aormsby/Fork-Sync-With-Upstream-action@v3.4.3
+      - name: Checkout default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          upstream_sync_repo: Oppidi/DNS-Worker
-          upstream_sync_branch: main
-          target_sync_branch: main
-          target_repo_token: ${{ secrets.GITHUB_TOKEN }} # automatically generated, no need to set
+          persist-credentials: true
+          fetch-depth: 0
+          ref: ${{ github.event.repository.default_branch }}
 
-          # Set test_mode true to run tests instead of the true action!!
-          test_mode: false
-
-      - name: Sync check
-        if: failure()
+      - name: Fetch upstream and open review PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REPOSITORY: ${{ github.repository }}
         run: |
-          echo "[Error] Due to a change in the workflow file of the upstream repository, GitHub has automatically suspended the scheduled automatic update. You need to manually sync your fork. Please refer to the project README.md for instructions. "
-          exit 1
+          set -euo pipefail
+
+          git config --local user.name "github-actions[bot]"
+          git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --local core.hooksPath /dev/null
+
+          if git remote get-url upstream >/dev/null 2>&1; then
+            git remote set-url upstream https://github.com/Oppidi/DNS-Worker.git
+          else
+            git remote add upstream https://github.com/Oppidi/DNS-Worker.git
+          fi
+
+          git fetch --no-tags upstream main
+
+          UPSTREAM_SHA="$(git rev-parse --verify 'upstream/main^{commit}')"
+          BASE_SHA="$(git rev-parse --verify 'HEAD^{commit}')"
+
+          case "${UPSTREAM_SHA}" in
+            *[!0-9a-f]*)
+              echo "::error::Upstream SHA is not a hex commit id"
+              exit 1
+              ;;
+          esac
+          case "${BASE_SHA}" in
+            *[!0-9a-f]*)
+              echo "::error::Base SHA is not a hex commit id"
+              exit 1
+              ;;
+          esac
+
+          if git merge-base --is-ancestor "${UPSTREAM_SHA}" "${BASE_SHA}"; then
+            echo "Default branch already contains upstream ${UPSTREAM_SHA}"
+            exit 0
+          fi
+
+          SHORT_SHA="${UPSTREAM_SHA:0:12}"
+          BRANCH="sync/upstream-${SHORT_SHA}"
+
+          git switch -C "${BRANCH}" "${BASE_SHA}"
+
+          if ! git merge --no-ff --no-edit "${UPSTREAM_SHA}"; then
+            git merge --abort >/dev/null 2>&1 || true
+            echo "::error::Upstream merge conflicted. No review branch was pushed and main was not modified."
+            exit 1
+          fi
+
+          if git diff --quiet "${BASE_SHA}" HEAD && [ "$(git rev-parse HEAD)" = "${BASE_SHA}" ]; then
+            echo "Merge produced no changes"
+            exit 0
+          fi
+
+          if git ls-remote --exit-code --heads origin "refs/heads/${BRANCH}" >/dev/null; then
+            git fetch origin "refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+            git push --force-with-lease="refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}" origin "refs/heads/${BRANCH}:refs/heads/${BRANCH}"
+          else
+            git push origin "refs/heads/${BRANCH}:refs/heads/${BRANCH}"
+          fi
+
+          BODY_FILE="${RUNNER_TEMP}/upstream-review-pr.md"
+          {
+            printf '%s\n' "Review-only upstream update."
+            printf '\n'
+            printf '%s\n' "- Upstream: \`Oppidi/DNS-Worker@${UPSTREAM_SHA}\`"
+            printf '%s\n' "- Base: \`${DEFAULT_BRANCH}@${BASE_SHA}\`"
+            printf '%s\n' "- This workflow does not push to \`${DEFAULT_BRANCH}\`, does not enable auto-merge, and does not execute application code from the merged tree."
+            printf '%s\n' "- Follow \`docs/UPSTREAM_SECURITY_REVIEW.md\` before merge or release."
+            printf '\n'
+            printf '%s\n' "Introduced commit IDs:"
+            git log --no-decorate --pretty=format:'- %H' "${BASE_SHA}..HEAD"
+            printf '\n'
+          } > "${BODY_FILE}"
+
+          EXISTING_PR="$(gh pr list --repo "${REPOSITORY}" --head "${BRANCH}" --base "${DEFAULT_BRANCH}" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "${EXISTING_PR}" ]; then
+            echo "Review PR #${EXISTING_PR} already open for ${BRANCH}"
+            gh pr edit "${EXISTING_PR}" --repo "${REPOSITORY}" --body-file "${BODY_FILE}"
+          else
+            gh pr create \
+              --repo "${REPOSITORY}" \
+              --base "${DEFAULT_BRANCH}" \
+              --head "${BRANCH}" \
+              --title "Upstream security review ${SHORT_SHA}" \
+              --body-file "${BODY_FILE}"
+          fi

@@ -87,7 +87,7 @@ export class UserModel {
   /**
    * Atomically creates a new user only if registration capacity constraints hold.
    */
-  async createAtomic(user: CreateUserOptions, maxUsers?: number | null): Promise<"created" | "admin_exists" | "max_users_reached"> {
+  async createAtomic(user: CreateUserOptions, maxUsers?: number | null): Promise<"created" | "admin_exists" | "max_users_reached" | "registration_disabled"> {
     return this.core.createAtomic(user, maxUsers ?? undefined);
   }
 

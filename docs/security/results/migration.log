@@ -1,0 +1,10 @@
+[migrate] scanning data and config trees before backup
+[migrate] backing up entire data and config volumes before mutation
+[migrate] checking persistent JWT secret before mutation
+[migrate] app image dns-worker-security-lab:20261216 is absent; SQLite PRAGMA integrity_check via pinned Node 22
+(node:1) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[migrate] applying recursive UID/GID 10001 modes on the data volume only
+[migrate] ownership updated for dwpsec20261216_dns_worker_data; backup '/home/ht/dns-security-lab-20261216/backups/dns-worker-offline-20261216T021624Z-2948486'
+[migrate] config volume dwpsec20261216_dns_worker_config content was left unchanged
+[migrate] JWT secret content was preserved; no automatic JWT rotation was performed

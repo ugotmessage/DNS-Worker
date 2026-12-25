@@ -1,0 +1,5 @@
+old_running=false exit=0
+new_health=healthy new_restarts=0
+{"legacy_get_post": "PASS", "log_writes_observed": true, "integrity": "ok", "negative_routes": {"gray_admin": 404, "gray_ui": 404, "admin_without_access": 403, "direct_ip": 404, "admin_doh": 404}, "credential_printed": false}
+some avg10=12.28 avg60=21.66 avg300=45.11 total=348949864100
+full avg10=12.15 avg60=20.90 avg300=43.44 total=340827265388

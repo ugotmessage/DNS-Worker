@@ -24,6 +24,7 @@ import { AdGuardProfileEngine } from "../src/lib/adguard";
 import { pipelineFilter } from "../src/pipeline/filter";
 import { initNodeGlobals } from "../src/serverfull/cache";
 import type { Context, DNSQuery, Env, ExecutionContext, ProfileSettings } from "../src/types";
+import { safeFetchRuntime, type SafeFetchFn } from "../src/utils/safeFetch";
 
 async function runTests(): Promise<void> {
   console.log(">>> [TEST] Running Bloom Precision & Truncation Diagnostics Tests...\n");
@@ -66,16 +67,21 @@ async function runTests(): Promise<void> {
   } as unknown as ExecutionContext;
 
   const origFetch = globalThis.fetch;
+  const origSafeFetch = safeFetchRuntime.fetch;
+  const bindFetch = (fn: SafeFetchFn) => {
+    globalThis.fetch = fn as typeof fetch;
+    safeFetchRuntime.fetch = fn;
+  };
 
   try {
     // 1. Test rule-limit truncation vs byte-limit truncation messages
     console.log("1. Testing exact truncation diagnostics (rule limit vs byte limit)...");
     const manyDomainsBody = Array.from({ length: 20 }, (_, i) => `newdomain-${i}.example`).join("\n") + "\n";
-    globalThis.fetch = (async () =>
+    bindFetch((async () =>
       new Response(manyDomainsBody, {
         status: 200,
         headers: { "Content-Type": "text/plain", ETag: '"trunc-v1"' },
-      })) as typeof fetch;
+      })) as SafeFetchFn);
 
     const ruleCapEnv = {
       DB: db,
@@ -160,11 +166,11 @@ async function runTests(): Promise<void> {
     // 3. Test ||rule avoids double-insertion into BloomFilter
     console.log("3. Testing ||domain rules insert only once via addPipePipe (no double-insertion)...");
     const adguardUrl = "http://93.184.216.34/sub-adguard.txt";
-    globalThis.fetch = (async () =>
+    bindFetch((async () =>
       new Response("||single-insert-tracker.example^\n", {
         status: 200,
         headers: { "Content-Type": "text/plain", ETag: '"sub-v1"' },
-      })) as typeof fetch;
+      })) as SafeFetchFn);
 
     const adEnv = {
       DB: db,
@@ -254,7 +260,7 @@ async function runTests(): Promise<void> {
 
     let receivedIfNoneMatch: string | undefined;
     let fetchCount = 0;
-    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    bindFetch((async (_input, init) => {
       fetchCount++;
       const headers = (init?.headers || {}) as Record<string, string>;
       receivedIfNoneMatch = headers["If-None-Match"];
@@ -265,7 +271,7 @@ async function runTests(): Promise<void> {
         status: 200,
         headers: { "Content-Type": "text/plain", ETag: '"fresh-etag"' },
       });
-    }) as typeof fetch;
+    }) as SafeFetchFn);
 
     const recoveryEnv = {
       DB: db,
@@ -289,6 +295,7 @@ async function runTests(): Promise<void> {
     console.log("   ✓ syncAllListsForProfile cleanly bypassed stale 304 and rebuilt full filter in a single pass.");
   } finally {
     globalThis.fetch = origFetch;
+    safeFetchRuntime.fetch = origSafeFetch;
     rawDb.close();
   }
 

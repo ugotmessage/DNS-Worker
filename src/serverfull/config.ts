@@ -240,7 +240,6 @@ export function getServerfullConfig(cliArgs?: ServerfullCliArgs): { config: Serv
     TURSO_DATABASE_URL: tursoDatabaseUrl,
     TURSO_AUTH_TOKEN: tursoAuthToken,
     ASSETS: null as any, // Set by http.ts
-    JWT_SECRET: getOrInitPersistentJwtSecret(),
     FAIL_OPEN_UPSTREAM: process.env.FAIL_OPEN_UPSTREAM || DEFAULT_FAIL_OPEN_UPSTREAM,
     MIN_HTTP_VERSION: minHttpVersion,
     FORCE_PQC: forcePqc,
@@ -288,6 +287,7 @@ export function getServerfullConfig(cliArgs?: ServerfullCliArgs): { config: Serv
     DEMO_MODE: process.env.DEMO_MODE,
     DEMO_DOMAIN: process.env.DEMO_DOMAIN,
     ...process.env,
+    JWT_SECRET: getOrInitPersistentJwtSecret(),
     DNS_CACHE_SIZE: dnsCacheSize
   };
 

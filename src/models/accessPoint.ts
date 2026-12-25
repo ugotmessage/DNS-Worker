@@ -54,7 +54,7 @@ export class AccessPointModel {
     const MAX_RETRIES = 5;
 
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-      const token = generateZBase32Token(5);
+      const token = generateZBase32Token(26);
       try {
         await this.db
           .prepare(
@@ -129,7 +129,7 @@ export class AccessPointModel {
     const MAX_RETRIES = 5;
 
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-      const newToken = generateZBase32Token(5);
+      const newToken = generateZBase32Token(26);
       try {
         const result = await this.db
           .prepare(`UPDATE access_points SET token = ?, updated_at = ? WHERE ${whereSql}`)
