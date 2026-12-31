@@ -6,6 +6,7 @@ import { clsx } from "clsx";
 
 import type { RulesViewProps } from "./types";
 import { AddRuleCard } from "./components/AddRuleCard";
+import { DomainDecisionCard } from "./components/DomainDecisionCard";
 import { RulesTable } from "./components/RulesTable";
 import { EditRuleDialog } from "./components/EditRuleDialog";
 import { SelfRedirectPopover } from "./components/SelfRedirectPopover";
@@ -79,6 +80,8 @@ export const RulesView: React.FC<RulesViewProps> = ({
           )}
         </p>
       </Callout>
+
+      <DomainDecisionCard profileId={profileId} />
 
       <AddRuleCard
         newRule={manager.newRule}

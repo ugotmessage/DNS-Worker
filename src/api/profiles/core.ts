@@ -18,6 +18,9 @@ import {
 } from "../../lib/accessKeyRegistry";
 import { ensureDemoDataSeeded } from "../../lib/demoMode";
 import { getRequestHttpVersion, resolveDohProtocol } from "../../lib/httpVersion";
+import { sanitizeDomainDecisionSettings } from "../../lib/domainDecisions/settings";
+import { DomainDecisionModel } from "../../models/domainDecision";
+import { fingerprintClassifierConfig } from "../../lib/domainDecisions/fingerprint";
 
 /**
  * Handle requests to /api/profiles (without specific profile ID)
@@ -267,13 +270,25 @@ export async function handleProfilesCoreRequest(
     const oldProfile = await profileModel.getById(profileId);
     let oldDays = 30;
     let oldPause: ProfileSettings['pause_filtering'] | undefined;
+    let oldDomainDecisions: ProfileSettings['domain_decisions'] | undefined;
     try {
       const oldSettings = JSON.parse(oldProfile?.settings || "{}");
       if (oldSettings?.log_retention_days != null) {
         oldDays = Number(oldSettings.log_retention_days);
       }
       oldPause = oldSettings?.pause_filtering;
+      oldDomainDecisions = oldSettings?.domain_decisions;
     } catch {}
+
+    if (newSettings.domain_decisions !== undefined) {
+      const sanitized = sanitizeDomainDecisionSettings(newSettings.domain_decisions);
+      if (!sanitized.ok) {
+        return new Response("Invalid domain_decisions configuration.", { status: 400 });
+      }
+      newSettings.domain_decisions = sanitized.value;
+    } else if (oldDomainDecisions) {
+      newSettings.domain_decisions = oldDomainDecisions;
+    }
 
     if (newSettings.pause_filtering !== undefined) {
       const pause = newSettings.pause_filtering;
@@ -311,6 +326,22 @@ export async function handleProfilesCoreRequest(
     }
 
     await profileModel.updateSettings(profileId, newSettings);
+
+    const previousClassifier = typeof oldDomainDecisions?.classifier_url === "string" ? oldDomainDecisions.classifier_url : "";
+    const nextClassifier = typeof newSettings.domain_decisions?.classifier_url === "string" ? newSettings.domain_decisions.classifier_url : "";
+    if (previousClassifier !== nextClassifier) {
+      try {
+        const decisionModel = new DomainDecisionModel(env.DB);
+        if (nextClassifier) {
+          const fp = await fingerprintClassifierConfig(nextClassifier);
+          await decisionModel.deleteLearnedExceptFingerprint(profileId, fp);
+        } else {
+          await decisionModel.deleteLearnedForProfile(profileId);
+        }
+      } catch (e: any) {
+        console.error("[Profile] Failed to invalidate learned domain decisions:", e?.message || e);
+      }
+    }
 
     // 仅在显式缩短日志留存期时触发主动清理，避免每次保存设置无谓执行 DELETE
     const newDays = newSettings.log_retention_days;

@@ -10,7 +10,8 @@ export {
   buildDNSQuery,
   buildResponse,
   buildResponseMulti,
-  rewriteDNSPacketTTL
+  rewriteDNSPacketTTL,
+  createServFail
 } from "./encoder";
 export { encodeRData } from "./rdata";
 export { injectEcsIntoQuery } from "./injectEcs";

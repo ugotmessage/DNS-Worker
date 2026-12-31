@@ -15,6 +15,7 @@ import {
 import { pipelineConfig } from "./config";
 import { pipelineResolver } from "./resolver";
 import { pipelineFilter } from "./filter";
+import { applyDomainDecisions } from "./decision";
 
 function nowHighResMs(): number {
   return typeof performance !== "undefined" && typeof performance.now === "function"
@@ -206,6 +207,15 @@ export const pipeline = {
       config.adguard
     );
     if (matchResult) return finalize(matchResult);
+
+    const decisionResult = await applyDomainDecisions(
+      request,
+      query,
+      context,
+      config.settings,
+      track
+    );
+    if (decisionResult) return finalize(decisionResult);
 
     // 默认策略 & 最终解析
     if (config.settings.default_policy === 'BLOCK') {

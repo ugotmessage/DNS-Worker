@@ -261,6 +261,13 @@ export interface ProfileSettings {
   };
   ttl_override?: TtlOverrideSettings;
   pause_filtering?: PauseFilteringSettings;
+  /** Opt-in NextDNS first-layer domain decisions. Absent/disabled preserves legacy behavior. */
+  domain_decisions?: {
+    enabled?: boolean;
+    classifier_url?: string;
+    learning_enabled?: boolean;
+    unknown_policy?: "BLOCK" | "FAIL";
+  };
 }
 
 export interface Profile {

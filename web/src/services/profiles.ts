@@ -374,6 +374,92 @@ export async function updateProfileRule(
   if (!res.ok) throw new Error(await res.text());
 }
 
+export interface DomainDecisionConfig {
+  enabled: boolean;
+  learning_enabled: boolean;
+  unknown_policy: "BLOCK" | "FAIL";
+  classifier_configured: boolean;
+  classifier_url: string;
+  overrides: Array<{ domain: string; verdict: "BLOCK" | "ALLOW"; updated_at: number }>;
+  learned: Array<{ domain: string; verdict: "BLOCK" | "ALLOW"; learned_at: number }>;
+}
+
+export interface DomainDecisionPreview {
+  hostname: string;
+  discarded_path: boolean;
+  feature_enabled: boolean;
+  learning_enabled: boolean;
+  classifier_configured: boolean;
+  observed: {
+    verdict: "BLOCK" | "ALLOW" | "UNKNOWN";
+    reliability: "high" | "low" | "none";
+    comparison: string;
+  } | null;
+  observed_status: "available" | "unavailable" | "skipped";
+  learned_verdict: "BLOCK" | "ALLOW" | null;
+  manual_override: "BLOCK" | "ALLOW" | null;
+  custom_rule: { type: "ALLOW" | "BLOCK" | "REDIRECT"; pattern: string } | null;
+  custom_rule_conflict: boolean;
+  effective_action: "BLOCK" | "ALLOW" | "REDIRECT" | "FAIL" | "UNCHANGED";
+  resolution_path: string;
+  unknown_policy: "BLOCK" | "FAIL";
+}
+
+export async function getDomainDecisions(profileId: string): Promise<DomainDecisionConfig> {
+  const res = await profileFetch(`/api/profiles/${profileId}/domain-decisions`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function updateDomainDecisions(
+  profileId: string,
+  payload: {
+    enabled: boolean;
+    classifier_url?: string;
+    learning_enabled: boolean;
+    unknown_policy: "BLOCK" | "FAIL";
+  }
+): Promise<void> {
+  const res = await profileFetch(`/api/profiles/${profileId}/domain-decisions`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+export async function testDomainDecision(profileId: string, input: string): Promise<DomainDecisionPreview> {
+  const res = await profileFetch(`/api/profiles/${profileId}/domain-decisions/test`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ input }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function saveDomainDecisionOverride(
+  profileId: string,
+  input: string,
+  verdict: "BLOCK" | "ALLOW"
+): Promise<void> {
+  const res = await profileFetch(`/api/profiles/${profileId}/domain-decisions/override`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ input, verdict }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+export async function resetDomainDecisionOverride(profileId: string, input: string): Promise<void> {
+  const res = await profileFetch(`/api/profiles/${profileId}/domain-decisions/override`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ input }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
 export async function deleteProfileRule(
   profileId: string,
   ruleId: number,

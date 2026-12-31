@@ -1,0 +1,94 @@
+import { ProfileSettings } from "../../types";
+import { isSafeUrl } from "../../utils/validator";
+import {
+  DEFAULT_UNKNOWN_POLICY,
+  DOMAIN_DECISION_UNKNOWN_POLICIES,
+  DomainDecisionUnknownPolicy,
+  GOOGLE_DOH_RESOLVER_URL
+} from "./constants";
+
+export interface DomainDecisionSettings {
+  enabled: boolean;
+  classifier_url?: string;
+  learning_enabled: boolean;
+  unknown_policy: DomainDecisionUnknownPolicy;
+}
+
+export function readDomainDecisionSettings(settings: ProfileSettings | null | undefined): DomainDecisionSettings {
+  const raw = settings?.domain_decisions;
+  const enabled = Boolean(raw?.enabled);
+  const classifier_url = typeof raw?.classifier_url === "string" ? raw.classifier_url.trim() : "";
+  const learning_enabled = Boolean(raw?.learning_enabled) && enabled && Boolean(classifier_url);
+  const unknown_policy = DOMAIN_DECISION_UNKNOWN_POLICIES.includes(raw?.unknown_policy as DomainDecisionUnknownPolicy)
+    ? (raw!.unknown_policy as DomainDecisionUnknownPolicy)
+    : DEFAULT_UNKNOWN_POLICY;
+  return {
+    enabled,
+    classifier_url: classifier_url || undefined,
+    learning_enabled,
+    unknown_policy
+  };
+}
+
+export function validateClassifierUrl(url: unknown): { ok: true; url: string } | { ok: false; error: string } {
+  if (typeof url !== "string") {
+    return { ok: false, error: "invalid_classifier_url" };
+  }
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return { ok: false, error: "invalid_classifier_url" };
+  }
+  if (!trimmed.startsWith("https://")) {
+    return { ok: false, error: "classifier_https_required" };
+  }
+  if (!isSafeUrl(trimmed)) {
+    return { ok: false, error: "unsafe_classifier_url" };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.username || parsed.password) {
+      return { ok: false, error: "unsafe_classifier_url" };
+    }
+    const host = parsed.hostname.replace(/\.+$/, "").toLowerCase();
+    if (host === "dns.google" || trimmed.replace(/\/+$/, "") === GOOGLE_DOH_RESOLVER_URL) {
+      return { ok: false, error: "classifier_must_differ_from_resolver" };
+    }
+  } catch {
+    return { ok: false, error: "invalid_classifier_url" };
+  }
+  return { ok: true, url: trimmed };
+}
+
+export function sanitizeDomainDecisionSettings(input: unknown): { ok: true; value: DomainDecisionSettings } | { ok: false; error: string } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { ok: false, error: "invalid_domain_decisions" };
+  }
+  const raw = input as Record<string, unknown>;
+  const enabled = raw.enabled === true;
+  let classifier_url: string | undefined;
+  if (raw.classifier_url !== undefined && raw.classifier_url !== null && raw.classifier_url !== "") {
+    const checked = validateClassifierUrl(raw.classifier_url);
+    if (!checked.ok) return checked;
+    classifier_url = checked.url;
+  }
+  const learning_enabled = raw.learning_enabled === true;
+  if (learning_enabled && !classifier_url) {
+    return { ok: false, error: "classifier_required_for_learning" };
+  }
+  let unknown_policy: DomainDecisionUnknownPolicy = DEFAULT_UNKNOWN_POLICY;
+  if (raw.unknown_policy !== undefined) {
+    if (!DOMAIN_DECISION_UNKNOWN_POLICIES.includes(raw.unknown_policy as DomainDecisionUnknownPolicy)) {
+      return { ok: false, error: "invalid_unknown_policy" };
+    }
+    unknown_policy = raw.unknown_policy as DomainDecisionUnknownPolicy;
+  }
+  return {
+    ok: true,
+    value: {
+      enabled,
+      classifier_url,
+      learning_enabled: learning_enabled && enabled && Boolean(classifier_url),
+      unknown_policy
+    }
+  };
+}
