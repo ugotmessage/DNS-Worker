@@ -93,6 +93,8 @@ Custom Rules now starts with **test first**:
 
 Testing does not create a manual override. Saving does. Existing custom allow/block/redirect rules still win; the test result shows that conflict.
 
+When learning is disabled, Test may still show the classifier observation, but the effective action follows the unknown policy so the preview matches live DNS.
+
 ## Tests
 
 ```sh

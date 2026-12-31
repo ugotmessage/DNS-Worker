@@ -164,6 +164,10 @@ export async function previewDomainDecision(opts: {
   } else if (learned === "ALLOW") {
     effective_action = "ALLOW";
     resolution_path = "learned_allow";
+  } else if (!feature.learning_enabled) {
+    // Match live DNS: with learning off, unknown names follow unknown_policy.
+    effective_action = feature.unknown_policy === "FAIL" ? "FAIL" : "BLOCK";
+    resolution_path = "unavailable";
   } else if (observed?.verdict === "BLOCK") {
     effective_action = "BLOCK";
     resolution_path = "classifier_block";

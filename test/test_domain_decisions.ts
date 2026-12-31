@@ -121,6 +121,16 @@ async function main() {
       null
     );
     assert.equal(transport.verdict, "UNKNOWN");
+    const truncatedAllow = classifyObservations(
+      { ok: true, transportError: false, rcode: 0, answers: [{ type: "A", data: "8.8.8.8" }], truncated: true },
+      null
+    );
+    assert.equal(truncatedAllow.verdict, "UNKNOWN");
+    const nxVsTruncatedOrdinary = classifyObservations(
+      obs("blocked.test", "A", null, 3),
+      { ok: true, transportError: false, rcode: 0, answers: [{ type: "A", data: "9.9.9.9" }], truncated: true }
+    );
+    assert.equal(nxVsTruncatedOrdinary.verdict, "UNKNOWN");
     console.log("   ✓ NXDOMAIN ambiguity and sinkhole classification");
   }
 
@@ -317,6 +327,24 @@ async function main() {
     });
     assert.equal(live?.action, "BLOCK");
     assert.equal(getDomainDecisionClassifierCallCount(), 0);
+    const preview = await previewDomainDecision({
+      db,
+      profileId: "profA",
+      settings: baseSettings({
+        domain_decisions: {
+          enabled: true,
+          classifier_url: CLASSIFIER,
+          learning_enabled: false,
+          unknown_policy: "BLOCK"
+        }
+      }),
+      rules: [],
+      input: "never-seen.test"
+    });
+    assert.ok(!("error" in preview));
+    assert.equal(preview.observed?.verdict, "ALLOW");
+    assert.equal(preview.effective_action, "BLOCK");
+    assert.equal(preview.resolution_path, "unavailable");
     console.log("   ✓ learning disabled uses fail-closed unknown policy");
   }
 

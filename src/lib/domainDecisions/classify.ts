@@ -29,6 +29,9 @@ export function classifyObservations(
   if (!classifier.ok || classifier.transportError) {
     return { verdict: "UNKNOWN", reliability: "none", comparison: "unavailable" };
   }
+  if (classifier.truncated) {
+    return { verdict: "UNKNOWN", reliability: "none", comparison: "ambiguous" };
+  }
 
   if (observationIsSinkhole(classifier)) {
     return { verdict: "BLOCK", reliability: "high", comparison: "sinkhole" };
@@ -39,7 +42,7 @@ export function classifyObservations(
   }
 
   if (observationIsNxdomain(classifier) || observationIsNodata(classifier)) {
-    if (!ordinary || !ordinary.ok || ordinary.transportError) {
+    if (!ordinary || !ordinary.ok || ordinary.transportError || ordinary.truncated) {
       return { verdict: "UNKNOWN", reliability: "none", comparison: "unavailable" };
     }
     if (observationHasPublicAddress(ordinary) || observationIsSinkhole(ordinary)) {
