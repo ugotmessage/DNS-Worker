@@ -3,7 +3,9 @@
  *
  * GET    /                        entries + builtins + groups + telegram (+auto-migrate)
  * POST   /                        add entry (paste URL or NextDNS id), checks immediately
- * PATCH  /:id                     rename / account group / enabled
+ * PATCH  /:id                     rename / account group / enabled / check
+ *                                  interval / filtering test domains (group-shared,
+ *                                  re-checks immediately when domains are set)
  * DELETE /:id                     refused while referenced (409 + references)
  * POST   /:id/check               run health check now
  * PUT    /groups/:group           health domains/intervals + quota policy
@@ -21,9 +23,12 @@ import {
   builtinDnsEntries,
   defaultDnsName,
   DnsRegistryEntry,
+  effectiveCheckIntervalSec,
   isBuiltinId,
+  isFilteringKind,
   maskedDnsUrl,
   sanitizeAccountGroup,
+  sanitizeCheckIntervalSec,
   sanitizeDnsName,
   validateDnsUrl
 } from "../../lib/dnsRegistry/core";
@@ -72,8 +77,17 @@ async function usageByUrl(env: Env, ownerId: string): Promise<Map<string, number
   return usage;
 }
 
-async function publicEntry(env: Env, ownerId: string, entry: DnsRegistryEntry, usage: Map<string, number>) {
+async function publicEntry(
+  env: Env,
+  ownerId: string,
+  entry: DnsRegistryEntry,
+  usage: Map<string, number>,
+  groups?: DnsRegistryGroup[]
+) {
   const references = await referencesForEntry(env.DB, ownerId, entry.id, entry.url);
+  const groupList = groups ?? await new DnsRegistryModel(env.DB).listGroups(ownerId).catch(() => []);
+  const group = groupList.find((g) => g.account_group === entry.account_group);
+  const isPrimary = references.some((r) => r.teacher_order === 0);
   return {
     id: entry.id,
     name: entry.name,
@@ -87,6 +101,15 @@ async function publicEntry(env: Env, ownerId: string, entry: DnsRegistryEntry, u
     last_check_at: entry.last_check_at,
     last_success_at: entry.last_success_at,
     last_reason: entry.last_reason,
+    // Explicit per-entry interval (null = inherit) plus the interval the
+    // scheduler will actually use, so the UI never has to guess.
+    check_interval_sec: entry.check_interval_sec ?? null,
+    effective_check_interval_sec: effectiveCheckIntervalSec(entry, group, isPrimary),
+    // Filtering test domains live on the account group (shared by every
+    // filtering entry in it); surfaced per entry so the edit form can show
+    // and change them where the status is displayed.
+    health_block_domain: isFilteringKind(entry.kind) ? (group?.health_block_domain ?? null) : null,
+    health_allow_domain: isFilteringKind(entry.kind) ? (group?.health_allow_domain ?? null) : null,
     usage_month: usage.get(entry.normalized_url) || 0,
     references,
     reference_count: references.length
@@ -117,8 +140,8 @@ export async function handleDnsRegistryRequest(
       const groups = await model.listGroups(user.id);
       const telegram = await model.getTelegram(user.id);
       return json({
-        entries: await Promise.all(entries.map((e) => publicEntry(env, user.id, e, usage))),
-        builtins: await Promise.all(builtinDnsEntries(env).map((e) => publicEntry(env, user.id, e, usage))),
+        entries: await Promise.all(entries.map((e) => publicEntry(env, user.id, e, usage, groups))),
+        builtins: await Promise.all(builtinDnsEntries(env).map((e) => publicEntry(env, user.id, e, usage, groups))),
         groups: groups.map((g) => ({
           ...g,
           usage_month: entries
@@ -169,6 +192,7 @@ export async function handleDnsRegistryRequest(
         consecutive_failures: 0,
         consecutive_successes: 0,
         last_reason: null,
+        check_interval_sec: null,
         created_at: now,
         updated_at: now
       };
@@ -196,13 +220,24 @@ export async function handleDnsRegistryRequest(
           return json({ error: "designated_backup_missing" }, 400);
         }
       }
+      // Empty test domains clear the domains but must not reset the
+      // submitted default intervals back to 900/3600.
+      const rawHealth = (body.health && typeof body.health === "object")
+        ? body.health as Record<string, unknown>
+        : null;
+      const submittedInterval = (value: unknown, fallback: number) => {
+        const n = Number(value);
+        return Number.isInteger(n) && n >= 60 && n <= 86400 ? n : fallback;
+      };
       const row: DnsRegistryGroup = {
         owner_id: user.id,
         account_group: group,
         health_block_domain: health.value?.expected_block_domain || null,
         health_allow_domain: health.value?.expected_allow_domain || null,
-        primary_interval_sec: health.value?.primary_interval_sec || 900,
-        backup_interval_sec: health.value?.backup_interval_sec || 3600,
+        primary_interval_sec: health.value?.primary_interval_sec
+          || submittedInterval(rawHealth?.primary_interval_sec, 900),
+        backup_interval_sec: health.value?.backup_interval_sec
+          || submittedInterval(rawHealth?.backup_interval_sec, 3600),
         monthly_budget: quota.value.monthly_budget ?? null,
         auto_failover_on_threshold: quota.value.auto_failover_on_threshold,
         designated_backup_id: quota.value.designated_backup_id || null,
@@ -254,7 +289,7 @@ export async function handleDnsRegistryRequest(
         let body: Record<string, unknown>;
         try { body = await request.json() as Record<string, unknown>; }
         catch { return json({ error: "invalid_json" }, 400); }
-        const fields: Partial<Pick<DnsRegistryEntry, "name" | "account_group" | "enabled">> = {};
+        const fields: Partial<Pick<DnsRegistryEntry, "name" | "account_group" | "enabled" | "check_interval_sec">> = {};
         if (body.name !== undefined) {
           const name = sanitizeDnsName(body.name, entry.url);
           if (!name) return json({ error: "invalid_dns_name" }, 400);
@@ -269,8 +304,61 @@ export async function handleDnsRegistryRequest(
           if (typeof body.enabled !== "boolean") return json({ error: "invalid_enabled" }, 400);
           fields.enabled = body.enabled;
         }
+        if (body.check_interval_sec !== undefined) {
+          const interval = sanitizeCheckIntervalSec(body.check_interval_sec);
+          if (!interval.ok) return json({ error: "invalid_check_interval" }, 400);
+          fields.check_interval_sec = interval.value;
+        }
+        // Filtering test domains are shared by the account group; editing
+        // them from one entry updates the group and re-checks immediately
+        // so the filtering status reflects the new domains right away.
+        const domainsProvided =
+          body.health_block_domain !== undefined || body.health_allow_domain !== undefined;
+        if (domainsProvided) {
+          if (!isFilteringKind(entry.kind)) return json({ error: "filtering_domains_not_applicable" }, 400);
+          const blockRaw = typeof body.health_block_domain === "string" ? body.health_block_domain.trim() : "";
+          const allowRaw = typeof body.health_allow_domain === "string" ? body.health_allow_domain.trim() : "";
+          const targetGroup = fields.account_group || entry.account_group;
+          const groups = await model.listGroups(user.id);
+          const existing = groups.find((g) => g.account_group === targetGroup);
+          let blockDomain: string | null = null;
+          let allowDomain: string | null = null;
+          if (blockRaw || allowRaw) {
+            const health = sanitizeHealthConfig({
+              expected_block_domain: blockRaw,
+              expected_allow_domain: allowRaw,
+              primary_interval_sec: existing?.primary_interval_sec || 900,
+              backup_interval_sec: existing?.backup_interval_sec || 3600
+            }, true);
+            if (!health.ok || !health.value) return json({ error: health.ok ? "invalid_health_domains" : health.error }, 400);
+            blockDomain = health.value.expected_block_domain;
+            allowDomain = health.value.expected_allow_domain;
+          }
+          await model.upsertGroup({
+            owner_id: user.id,
+            account_group: targetGroup,
+            health_block_domain: blockDomain,
+            health_allow_domain: allowDomain,
+            primary_interval_sec: existing?.primary_interval_sec || 900,
+            backup_interval_sec: existing?.backup_interval_sec || 3600,
+            monthly_budget: existing?.monthly_budget ?? null,
+            auto_failover_on_threshold: existing?.auto_failover_on_threshold ?? false,
+            designated_backup_id: existing?.designated_backup_id ?? null,
+            alert_threshold: existing?.alert_threshold ?? 0.8,
+            updated_at: now
+          });
+        }
         await model.update(user.id, entry.id, fields, now);
         await clearCaches(await syncOwnerProfiles(env.DB, user.id, env));
+        if (domainsProvided) {
+          const updated = await model.getById(user.id, entry.id);
+          const references = await referencesForEntry(env.DB, user.id, entry.id, entry.url);
+          await runRegistryHealthCheck({
+            db: env.DB,
+            entry: updated || entry,
+            quotaProfileId: references[0]?.profile_id
+          }).catch(() => null);
+        }
         const fresh = await model.getById(user.id, entry.id);
         const usage = await usageByUrl(env, user.id);
         return json({ entry: await publicEntry(env, user.id, fresh || entry, usage) });

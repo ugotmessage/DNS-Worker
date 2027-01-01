@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import {
+  CHECK_INTERVAL_OPTIONS_SEC,
+  connectivityStatus,
   entryName,
+  filteringStatus,
+  lastReasonKey,
   refsOf,
   selectableAllowResolvers,
   selectableTeachers
@@ -20,6 +24,10 @@ const entry = (id: string, name: string, kind: "nextdns" | "doh") => ({
   last_check_at: null,
   last_success_at: null,
   last_reason: null,
+  check_interval_sec: null,
+  effective_check_interval_sec: 3600,
+  health_block_domain: null,
+  health_allow_domain: null,
   usage_month: 0,
   references: [],
   reference_count: 0
@@ -135,3 +143,56 @@ assert.ok(panelSources.block.includes('"dnsManagement.unknownPolicy"'));
 assert.ok(!panelSources.teacher.includes("unknownPolicy"), "teacher panel must not keep the moved control");
 assert.equal(settingsIndex.split("${unknownLabel}").length - 1, 1, "only the block summary mentions the moved control");
 console.log("PASS flow naming consistency");
+
+// --- Generic DNS-filtering terminology + split status (Park 2027-01-01) ---
+for (const { name, data } of locales) {
+  const dns = JSON.stringify(data.dnsManagement);
+  assert.ok(!dns.includes("NextDNS 老師") && !dns.includes("NextDNS 老师") && !dns.includes("NextDNS teacher"),
+    `${name} must not hard-code NextDNS as the teacher`);
+  for (const key of [
+    "dnsManagement.flowTeacher", "dnsManagement.teacherOrder", "dnsManagement.teacherEnabled",
+    "dnsManagement.learning", "dnsManagement.unknownPolicy", "dnsManagement.addTeacher",
+    "dnsManagement.connectivity", "dnsManagement.filteringCapability", "dnsManagement.checkInterval",
+    "dnsManagement.filterTestDomains", "dnsManagement.filterBlockDomain", "dnsManagement.filterAllowDomain",
+    "dnsManagement.intervalNone", "dnsManagement.intervalInherit", "dnsManagement.lastCheck"
+  ]) {
+    assert.ok(lookup(data, key), `${name} missing ${key}`);
+  }
+}
+assert.ok(lookup(locales[1].data, "dnsManagement.flowTeacher")!.includes("DNS 過濾"));
+assert.ok(lookup(locales[1].data, "dnsManagement.teacherHelp")!.includes("目前支援的過濾服務是 NextDNS"));
+assert.ok(lookup(locales[0].data, "dnsManagement.flowTeacher")!.includes("DNS filtering"));
+
+// Connectivity vs filtering are separate facts.
+const statusEntry = (patch: Record<string, unknown>) => ({
+  kind: "nextdns", enabled: true, health_status: "reachable",
+  last_check_at: 1000, health_block_domain: null, health_allow_domain: null, ...patch
+}) as never;
+assert.equal(connectivityStatus(statusEntry({})), "ok");
+assert.equal(filteringStatus(statusEntry({})), "unverified_no_domains");
+assert.equal(filteringStatus(statusEntry({
+  health_status: "healthy", health_block_domain: "ads.test", health_allow_domain: "ok.test"
+})), "verified");
+assert.equal(filteringStatus(statusEntry({ health_status: "filter_failed" })), "failed");
+assert.equal(connectivityStatus(statusEntry({ health_status: "filter_failed" })), "ok");
+assert.equal(connectivityStatus(statusEntry({ health_status: "unavailable" })), "down");
+assert.equal(filteringStatus(statusEntry({ health_status: "unavailable" })), "unverified_down");
+assert.equal(connectivityStatus(statusEntry({ health_status: "unknown", last_check_at: null })), "not_checked");
+assert.equal(filteringStatus(statusEntry({ kind: "doh", health_status: "healthy" })), "not_applicable");
+assert.equal(lastReasonKey("filtering_unverified"), "dnsManagement.reasonFilteringUnverified");
+assert.equal(lastReasonKey("rcode_2"), "dnsManagement.reasonGeneric");
+assert.deepEqual([...CHECK_INTERVAL_OPTIONS_SEC], [300, 900, 1800, 3600, 10800, 0]);
+
+// List row shows both statuses, last check and interval; edit area carries
+// the test-domain fields and interval select under the same names.
+const dnsView = read("../src/views/DnsManagementView/index.tsx");
+for (const key of [
+  "dnsManagement.connectivity", "dnsManagement.filteringCapability", "dnsManagement.lastCheck",
+  "dnsManagement.checkInterval", "dnsManagement.filterTestDomains",
+  "dnsManagement.filterBlockDomain", "dnsManagement.filterAllowDomain", "dnsManagement.checkNow"
+]) {
+  assert.ok(dnsView.includes(`"${key}"`), `DnsManagementView uses ${key}`);
+}
+assert.ok(!dnsView.includes("entry.last_reason}"), "raw last_reason enum must not be displayed");
+assert.ok(dnsView.includes("relativeTime(entry.last_check_at"), "list row shows relative last-check time");
+console.log("PASS generic filtering terminology and split status");

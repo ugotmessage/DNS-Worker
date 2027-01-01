@@ -60,7 +60,7 @@ export const DefaultPolicyCard: React.FC<DefaultPolicyCardProps> = ({ settings, 
 
       <Divider />
 
-      <FormGroup label={t("dnsManagement.unknownPolicy", "When the teacher has no answer")}>
+      <FormGroup label={t("dnsManagement.unknownPolicy", "When DNS filtering has no answer")}>
         <HTMLSelect
           fill
           value={decisions.unknown_policy || "BLOCK"}

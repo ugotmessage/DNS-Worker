@@ -14,6 +14,7 @@ import {
 import { flushTelegramOutbox, queueTelegramAlert } from "./telegram";
 import { taipeiMonthKey } from "../nextdnsQuota";
 import { DnsRegistryModel } from "../../models/dnsRegistry";
+import { effectiveCheckIntervalSec, type DnsRegistryEntry } from "../dnsRegistry/core";
 import { runRegistryHealthCheck } from "../dnsRegistry/health";
 import { referencesForEntry } from "../dnsRegistry/sync";
 import { fingerprintClassifierConfig } from "../domainDecisions/fingerprint";
@@ -51,6 +52,22 @@ export async function runNextDnsFailoverJobs(env: Env): Promise<void> {
   }
 }
 
+/**
+ * Interval governing one profile failover health check: the entry's explicit
+ * per-entry choice when set (0 disables periodic checks), else the legacy
+ * primary (order 0) / backup group interval.
+ */
+export function profileEndpointIntervalSec(
+  order: number,
+  health: { primary_interval_sec: number; backup_interval_sec: number },
+  registryEntry: Pick<DnsRegistryEntry, "check_interval_sec"> | null | undefined
+): number {
+  if (registryEntry && registryEntry.check_interval_sec !== null && registryEntry.check_interval_sec !== undefined) {
+    return registryEntry.check_interval_sec;
+  }
+  return order === 0 ? health.primary_interval_sec : health.backup_interval_sec;
+}
+
 export async function runProfileFailoverJob(env: Env, profileId: string, settings: ProfileSettings | null, ownerId?: string): Promise<void> {
   if (!settings) return;
   const failover = readFailoverSettings(settings);
@@ -63,14 +80,20 @@ export async function runProfileFailoverJob(env: Env, profileId: string, setting
   const previousState = await model.getFailoverState(profileId);
 
   for (const endpoint of endpoints) {
-    const interval = endpoint.order === 0 ? failover.health.primary_interval_sec : failover.health.backup_interval_sec;
+    // A per-entry interval chosen in DNS Management governs this profile
+    // check too (0 = no periodic check); otherwise the legacy group
+    // primary/backup interval from the materialized health config applies.
+    const registryEntry = ownerId
+      ? await new DnsRegistryModel(env.DB).getById(ownerId, endpoint.id).catch(() => null)
+      : null;
+    const interval = profileEndpointIntervalSec(endpoint.order, failover.health, registryEntry);
+    if (interval === 0) continue;
     const row = await model.getHealth(profileId, endpoint.id);
     const due = !row?.last_check_at || now - row.last_check_at >= interval;
     if (!due) continue;
     // Registry entries are probed once per DNS, not once per profile:
     // reuse a fresh registry-level result instead of probing again.
     if (ownerId) {
-      const registryEntry = await new DnsRegistryModel(env.DB).getById(ownerId, endpoint.id).catch(() => null);
       if (registryEntry?.last_check_at && now - registryEntry.last_check_at < interval) {
         await model.upsertHealth({
           profile_id: profileId,
@@ -211,9 +234,11 @@ export function endpointNeedsCheck(
 
 /**
  * Periodic health checks for registry entries not covered by a profile
- * failover job (general DNS, unreferenced entries). NextDNS teachers are
+ * failover job (general DNS, unreferenced entries). Filtering entries are
  * normally probed through their profiles and mirrored back; this pass
- * only fills gaps so each entry is still probed once per interval.
+ * only fills gaps so each entry is still probed once per interval. The
+ * interval is the entry's effective interval (see effectiveCheckIntervalSec),
+ * the same value DNS Management displays.
  */
 export async function runRegistryHealthJobs(env: Env): Promise<void> {
   const db = env.DB;
@@ -239,16 +264,23 @@ export async function runRegistryHealthJobs(env: Env): Promise<void> {
       consecutive_failures: Number(raw.consecutive_failures || 0),
       consecutive_successes: Number(raw.consecutive_successes || 0),
       last_reason: (raw.last_reason as string) || null,
+      check_interval_sec: raw.check_interval_sec == null ? null : Number(raw.check_interval_sec),
       created_at: Number(raw.created_at || 0),
       updated_at: Number(raw.updated_at || 0)
     };
     const groups = await model.listGroups(entry.owner_id).catch(() => []);
     const group = groups.find((g) => g.account_group === entry.account_group);
-    const interval = entry.kind === "nextdns"
-      ? (group?.backup_interval_sec || 3600)
-      : 3600;
-    if (entry.last_check_at && now - entry.last_check_at < interval) continue;
     const references = await referencesForEntry(db, entry.owner_id, entry.id, entry.url).catch(() => []);
+    // Same effective interval the UI displays: explicit per-entry choice
+    // (0 = never probe periodically), else legacy group primary/backup
+    // (primary when some profile references it first) / hourly general DNS.
+    const interval = effectiveCheckIntervalSec(
+      entry,
+      group,
+      references.some((r) => r.teacher_order === 0)
+    );
+    if (!interval) continue;
+    if (entry.last_check_at && now - entry.last_check_at < interval) continue;
     await runRegistryHealthCheck({
       db,
       entry,

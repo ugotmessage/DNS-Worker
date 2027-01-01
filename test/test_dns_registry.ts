@@ -11,11 +11,14 @@ import {
   BUILTIN_CLOUDFLARE_ID,
   BUILTIN_GOOGLE_ID,
   defaultDnsName,
+  effectiveCheckIntervalSec,
   maskedDnsUrl,
   normalizeDnsUrl,
   readDnsRefs,
+  sanitizeCheckIntervalSec,
   validateDnsUrl
 } from "../src/lib/dnsRegistry/core";
+import { profileEndpointIntervalSec, runRegistryHealthJobs } from "../src/lib/nextdnsFailover/jobs";
 import {
   migrateOwnerToRegistry,
   referencesForEntry,
@@ -105,7 +108,11 @@ async function main() {
   assert.equal(defaultDnsName(TEACHER), "NextDNS aaa111");
   assert.equal(maskedDnsUrl(TEACHER), "dns.nextdns.io/••••a111");
 
-  const { db } = createDb();
+  const { db, sqlite } = createDb();
+  // Migration 0094 is tracked, so re-running migrations is a no-op.
+  runMigrations(sqlite, path.join(process.cwd(), "migrations"));
+  const registryColumns = sqlite.prepare("PRAGMA table_info(dns_registry)").all() as Array<{ name: string }>;
+  assert.ok(registryColumns.some((c) => c.name === "check_interval_sec"));
   await seedProfile(db, "p1", "owner-a", legacySettings());
   await seedProfile(db, "p2", "owner-a", legacySettings());
   await seedProfile(db, "p3", "owner-b", legacySettings());
@@ -219,6 +226,101 @@ async function main() {
   );
   assert.equal(reAddRes.status, 200);
   assert.equal((await model.listByOwner("owner-a")).length, 3);
+  setDomainDecisionProbeForTests(null);
+
+  // --- Per-entry check interval: inherit mapping + explicit choice ---
+  const groupPolicy = { primary_interval_sec: 900, backup_interval_sec: 3600 };
+  assert.equal(effectiveCheckIntervalSec({ kind: "nextdns", check_interval_sec: null }, groupPolicy, true), 900);
+  assert.equal(effectiveCheckIntervalSec({ kind: "nextdns", check_interval_sec: null }, groupPolicy, false), 3600);
+  assert.equal(effectiveCheckIntervalSec({ kind: "doh", check_interval_sec: null }, groupPolicy, true), 3600);
+  assert.equal(effectiveCheckIntervalSec({ kind: "nextdns", check_interval_sec: 300 }, groupPolicy, false), 300);
+  assert.equal(effectiveCheckIntervalSec({ kind: "nextdns", check_interval_sec: 0 }, groupPolicy, true), 0);
+  assert.equal(effectiveCheckIntervalSec({ kind: "doh", check_interval_sec: null, builtin: true }, groupPolicy, true), null);
+  assert.deepEqual(sanitizeCheckIntervalSec(null), { ok: true, value: null });
+  assert.deepEqual(sanitizeCheckIntervalSec(10800), { ok: true, value: 10800 });
+  assert.equal(sanitizeCheckIntervalSec(123).ok, false);
+  // Profile failover checks obey the same per-entry choice.
+  assert.equal(profileEndpointIntervalSec(0, groupPolicy, { check_interval_sec: null }), 900);
+  assert.equal(profileEndpointIntervalSec(1, groupPolicy, { check_interval_sec: null }), 3600);
+  assert.equal(profileEndpointIntervalSec(0, groupPolicy, { check_interval_sec: 1800 }), 1800);
+  assert.equal(profileEndpointIntervalSec(0, groupPolicy, { check_interval_sec: 0 }), 0);
+
+  // API exposes explicit + effective interval and group test domains.
+  const getRes = await handleDnsRegistryRequest(
+    new Request("https://example.test/api/account/dns-registry"),
+    env, userA, ["api", "account", "dns-registry"], ctx
+  );
+  const getBody = await getRes.json() as { entries: Array<Record<string, unknown>> };
+  const primaryView = getBody.entries.find((e) => e.id === teacherId)!;
+  assert.equal(primaryView.check_interval_sec, null);
+  assert.equal(primaryView.effective_check_interval_sec, 900, "first filtering reference inherits primary interval");
+  assert.equal(primaryView.health_block_domain, "ads.health.test");
+  const backupView = getBody.entries.find((e) => e.id === refs.teacher_ids[1])!;
+  assert.equal(backupView.effective_check_interval_sec, 3600, "backup filtering reference inherits backup interval");
+
+  const patchInterval = await handleDnsRegistryRequest(
+    new Request(`https://example.test/api/account/dns-registry/${teacherId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ check_interval_sec: 300 })
+    }),
+    env, userA, ["api", "account", "dns-registry", teacherId], ctx
+  );
+  assert.equal(patchInterval.status, 200);
+  const patchIntervalBody = await patchInterval.json() as { entry: { check_interval_sec: number; effective_check_interval_sec: number } };
+  assert.equal(patchIntervalBody.entry.check_interval_sec, 300);
+  assert.equal(patchIntervalBody.entry.effective_check_interval_sec, 300);
+  const badInterval = await handleDnsRegistryRequest(
+    new Request(`https://example.test/api/account/dns-registry/${teacherId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ check_interval_sec: 123 })
+    }),
+    env, userA, ["api", "account", "dns-registry", teacherId], ctx
+  );
+  assert.equal(badInterval.status, 400);
+
+  // Setting filtering test domains on an entry saves them to its account
+  // group and re-checks immediately (filtering becomes verified).
+  const ccc = (await model.listByOwner("owner-a")).find((e) => e.url.endsWith("ccc333"))!;
+  setDomainDecisionProbeForTests(async (url, domain) => {
+    if (domain === "ads.filter.test" && url.includes("nextdns")) {
+      return observeDnsPacket(packet(domain, 3));
+    }
+    return observeDnsPacket(packet(domain));
+  });
+  const patchDomains = await handleDnsRegistryRequest(
+    new Request(`https://example.test/api/account/dns-registry/${ccc.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ health_block_domain: "ads.filter.test", health_allow_domain: "ok.filter.test" })
+    }),
+    env, userA, ["api", "account", "dns-registry", ccc.id], ctx
+  );
+  assert.equal(patchDomains.status, 200);
+  const patchDomainsBody = await patchDomains.json() as { entry: { health_status: string; health_block_domain: string } };
+  assert.equal(patchDomainsBody.entry.health_block_domain, "ads.filter.test");
+  assert.equal(patchDomainsBody.entry.health_status, "healthy", "immediate re-check verifies filtering");
+
+  // Scheduler adoption: registry job probes when the per-entry interval is
+  // due, and never probes periodically when it is 0.
+  const nowSec = Math.floor(Date.now() / 1000);
+  await db.prepare("UPDATE dns_registry SET last_check_at = ?").bind(nowSec).run();
+  await model.update("owner-a", ccc.id, { check_interval_sec: 300 }, nowSec);
+  await db.prepare("UPDATE dns_registry SET last_check_at = ? WHERE id = ?").bind(nowSec - 400, ccc.id).run();
+  let cccProbes = 0;
+  setDomainDecisionProbeForTests(async (url, domain) => {
+    if (url.includes("ccc333")) cccProbes += 1;
+    if (domain === "ads.filter.test" && url.includes("nextdns")) return observeDnsPacket(packet(domain, 3));
+    return observeDnsPacket(packet(domain));
+  });
+  await runRegistryHealthJobs(env);
+  assert.ok(cccProbes > 0, "due per-entry interval (300s, last check 400s ago) is probed");
+  await model.update("owner-a", ccc.id, { check_interval_sec: 0 }, nowSec);
+  await db.prepare("UPDATE dns_registry SET last_check_at = ? WHERE id = ?").bind(nowSec - 100000, ccc.id).run();
+  cccProbes = 0;
+  await runRegistryHealthJobs(env);
+  assert.equal(cccProbes, 0, "interval 0 disables periodic probing");
   setDomainDecisionProbeForTests(null);
 
   // Allow-resolver candidates: legacy default + NextDNS filtered out.

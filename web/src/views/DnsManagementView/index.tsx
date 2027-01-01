@@ -20,6 +20,12 @@ import { PAGE_CONTAINER_STANDARD } from "../../constants/layout";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { useStickyHeaderTitle } from "../../layouts/HeaderTitleContext";
 import {
+  CHECK_INTERVAL_OPTIONS_SEC,
+  connectivityStatus,
+  filteringStatus,
+  lastReasonKey
+} from "./utils/dnsRegistryUi";
+import {
   addDnsEntry,
   checkDnsEntry,
   deleteDnsEntry,
@@ -37,20 +43,66 @@ export interface DnsManagementViewProps {
   onSavingChange?: (saving: boolean) => void;
 }
 
-export function healthLabel(status: string, t: (key: string, fallback: string) => string): { text: string; intent: Intent } {
-  switch (status) {
-    case "healthy": return { text: t("dnsManagement.healthy", "Healthy"), intent: Intent.SUCCESS };
-    case "reachable": return { text: t("dnsManagement.reachable", "Reachable · filtering unverified"), intent: Intent.WARNING };
-    case "filter_failed": return { text: t("dnsManagement.filterFailed", "Filtering failed"), intent: Intent.DANGER };
-    case "unavailable": return { text: t("dnsManagement.unavailable", "Unavailable"), intent: Intent.DANGER };
-    case "disabled": return { text: t("dnsManagement.disabled", "Disabled"), intent: Intent.NONE };
-    default: return { text: t("dnsManagement.unknown", "Not checked yet"), intent: Intent.NONE };
-  }
+interface Translate {
+  (key: string, fallback: string): string;
+  (key: string, fallback: string, options: Record<string, unknown>): string;
+}
+
+/** Connectivity label, e.g. "Connectivity: OK". Always shown separately from filtering. */
+export function connectivityLabel(entry: DnsRegistryEntryView, t: Translate): { text: string; intent: Intent } {
+  const status = connectivityStatus(entry);
+  const value =
+    status === "ok" ? t("dnsManagement.connectivityOk", "OK")
+    : status === "down" ? t("dnsManagement.connectivityDown", "Unreachable")
+    : status === "disabled" ? t("dnsManagement.disabled", "Disabled")
+    : t("dnsManagement.connectivityNotChecked", "Not checked yet");
+  return {
+    text: `${t("dnsManagement.connectivity", "Connectivity")}: ${value}`,
+    intent: status === "ok" ? Intent.SUCCESS : status === "down" ? Intent.DANGER : Intent.NONE
+  };
+}
+
+/** Filtering-capability label, e.g. "Filtering: Unverified (no test domains set)". */
+export function filteringLabel(entry: DnsRegistryEntryView, t: Translate): { text: string; intent: Intent } {
+  const status = filteringStatus(entry);
+  const value =
+    status === "verified" ? t("dnsManagement.filteringVerified", "Verified OK")
+    : status === "failed" ? t("dnsManagement.filterFailed", "Filtering failed")
+    : status === "not_applicable" ? t("dnsManagement.filteringNotApplicable", "Not applicable (no filtering)")
+    : status === "disabled" ? t("dnsManagement.disabled", "Disabled")
+    : status === "unverified_down" ? t("dnsManagement.filteringUnverifiedDown", "Unverified (unreachable, cannot verify)")
+    : status === "unverified_not_checked" ? t("dnsManagement.filteringUnverifiedNotChecked", "Unverified (not checked yet)")
+    : status === "unverified_stale" ? t("dnsManagement.filteringUnverifiedStale", "Unverified (check again to verify)")
+    : t("dnsManagement.filteringUnverifiedNoDomains", "Unverified (no test domains set)");
+  return {
+    text: `${t("dnsManagement.filteringCapability", "Filtering")}: ${value}`,
+    intent:
+      status === "verified" ? Intent.SUCCESS
+      : status === "failed" ? Intent.DANGER
+      : status === "not_applicable" || status === "disabled" ? Intent.NONE
+      : Intent.WARNING
+  };
+}
+
+/** Plain-words check interval, e.g. "Every 15 minutes" / "No periodic check". */
+export function intervalLabel(sec: number | null, t: Translate): string {
+  if (sec === null) return t("dnsManagement.intervalBuiltin", "No periodic check (built-in, read-only)");
+  if (sec === 0) return t("dnsManagement.intervalNone", "No periodic check");
+  return t("dnsManagement.intervalEveryMinutes", "Every {{count}} minutes", { count: Math.round(sec / 60) });
 }
 
 function formatTime(ts: number | null): string {
   if (!ts) return "—";
   return new Date(ts * 1000).toLocaleString();
+}
+
+function relativeTime(ts: number | null, t: Translate): string {
+  if (!ts) return t("dnsManagement.connectivityNotChecked", "Not checked yet");
+  const diff = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+  if (diff < 60) return t("dnsManagement.justNow", "just now");
+  if (diff < 3600) return t("dnsManagement.minutesAgo", "{{count}} min ago", { count: Math.floor(diff / 60) });
+  if (diff < 86400) return t("dnsManagement.hoursAgo", "{{count}} h ago", { count: Math.floor(diff / 3600) });
+  return t("dnsManagement.daysAgo", "{{count}} d ago", { count: Math.floor(diff / 86400) });
 }
 
 const EntryRow: React.FC<{
@@ -63,9 +115,32 @@ const EntryRow: React.FC<{
   const { t } = useTranslation();
   const [name, setName] = useState(entry.name);
   const [group, setGroup] = useState(entry.account_group);
+  const [interval, setInterval] = useState<string>(
+    entry.check_interval_sec === null ? "inherit" : String(entry.check_interval_sec)
+  );
+  const [blockDomain, setBlockDomain] = useState(entry.health_block_domain || "");
+  const [allowDomain, setAllowDomain] = useState(entry.health_allow_domain || "");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setName(entry.name); setGroup(entry.account_group); }, [entry.name, entry.account_group]);
-  const health = healthLabel(entry.health_status, t);
+  useEffect(() => {
+    setName(entry.name);
+    setGroup(entry.account_group);
+    setInterval(entry.check_interval_sec === null ? "inherit" : String(entry.check_interval_sec));
+    setBlockDomain(entry.health_block_domain || "");
+    setAllowDomain(entry.health_allow_domain || "");
+  }, [entry.name, entry.account_group, entry.check_interval_sec, entry.health_block_domain, entry.health_allow_domain]);
+
+  const connectivity = connectivityLabel(entry, t);
+  const filtering = filteringLabel(entry, t);
+  const dotIntent =
+    connectivity.intent === Intent.DANGER || filtering.intent === Intent.DANGER ? Intent.DANGER
+    : filtering.intent === Intent.WARNING ? Intent.WARNING
+    : connectivity.intent === Intent.SUCCESS ? Intent.SUCCESS
+    : Intent.NONE;
+  const reasonKey = lastReasonKey(entry.last_reason);
+  const isFiltering = entry.kind === "nextdns";
+  const domainsChanged =
+    blockDomain.trim() !== (entry.health_block_domain || "") ||
+    allowDomain.trim() !== (entry.health_allow_domain || "");
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -80,6 +155,17 @@ const EntryRow: React.FC<{
     }
   };
 
+  const save = () => run(() => updateDnsEntry(entry.id, {
+    name,
+    account_group: group,
+    check_interval_sec: interval === "inherit" ? null : Number(interval),
+    // Only send test domains when they changed: saving them re-checks
+    // immediately on the server, which should not happen on every rename.
+    ...(isFiltering && domainsChanged
+      ? { health_block_domain: blockDomain.trim(), health_allow_domain: allowDomain.trim() }
+      : {})
+  }));
+
   return (
     <div className="border-t border-gray-200 py-3 dark:border-gray-700">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -87,10 +173,10 @@ const EntryRow: React.FC<{
           aria-hidden
           className={clsx(
             "inline-block h-2.5 w-2.5 shrink-0 rounded-full",
-            health.intent === Intent.SUCCESS && "bg-green-500",
-            health.intent === Intent.WARNING && "bg-amber-500",
-            health.intent === Intent.DANGER && "bg-red-500",
-            health.intent === Intent.NONE && "bg-gray-400"
+            dotIntent === Intent.SUCCESS && "bg-green-500",
+            dotIntent === Intent.WARNING && "bg-amber-500",
+            dotIntent === Intent.DANGER && "bg-red-500",
+            dotIntent === Intent.NONE && "bg-gray-400"
           )}
         />
         <div className="min-w-0 flex-1">
@@ -100,8 +186,14 @@ const EntryRow: React.FC<{
             {entry.builtin && <Tag minimal round intent={Intent.PRIMARY}>{t("dnsManagement.builtin", "Built-in · read-only")}</Tag>}
             {!entry.enabled && <Tag minimal round>{t("dnsManagement.disabled", "Disabled")}</Tag>}
           </div>
-          <div className="bp6-text-muted break-all text-sm">
-            {entry.masked_url} · {health.text}
+          <div className="bp6-text-muted break-words text-sm">
+            {entry.masked_url} · {connectivity.text} · {filtering.text}
+            {" · "}{t("dnsManagement.lastCheck", "Last check")}:{" "}
+            <span title={formatTime(entry.last_check_at)}>{relativeTime(entry.last_check_at, t)}</span>
+            {" · "}{t("dnsManagement.checkInterval", "Check interval")}: {intervalLabel(entry.effective_check_interval_sec, t)}
+            {!entry.builtin && entry.check_interval_sec === null && entry.effective_check_interval_sec !== null
+              ? ` (${t("dnsManagement.intervalInheritedSuffix", "account group default")})`
+              : ""}
             {" · "}{t("dnsManagement.usageMonth", "This month")} {entry.usage_month.toLocaleString()}
             {" · "}{t("dnsManagement.referencedBy", "Referenced by")} {entry.reference_count}
             {entry.references.length > 0 && ` (${entry.references.map((r) => r.profile_name).join(", ")})`}
@@ -126,15 +218,54 @@ const EntryRow: React.FC<{
             </FormGroup>
             <FormGroup
               label={t("dnsManagement.accountGroup", "Account group")}
-              helperText={t("dnsManagement.accountGroupHelp", "Entries in the same group share one NextDNS account quota.")}
+              helperText={t("dnsManagement.accountGroupHelp", "Entries in the same group share one filtering account quota and the same filtering test domains.")}
             >
               <InputGroup value={group} onChange={(e) => setGroup(e.target.value)} />
             </FormGroup>
-            <div className="bp6-text-muted text-sm md:col-span-2">
-              {t("dnsManagement.lastCheck", "Last check")}: {formatTime(entry.last_check_at)}
+            <FormGroup label={t("dnsManagement.checkInterval", "Check interval")}>
+              <HTMLSelect
+                value={interval}
+                options={[
+                  {
+                    label: t("dnsManagement.intervalInherit", "Account group default (currently {{label}})", {
+                      label: intervalLabel(entry.effective_check_interval_sec, t)
+                    }),
+                    value: "inherit"
+                  },
+                  ...CHECK_INTERVAL_OPTIONS_SEC.map((sec) => ({
+                    label: intervalLabel(sec, t),
+                    value: String(sec)
+                  }))
+                ]}
+                onChange={(e) => setInterval(e.target.value)}
+              />
+            </FormGroup>
+            <div className="bp6-text-muted self-end pb-2 text-sm">
+              {connectivity.text} · {filtering.text}
+              <br />
+              {t("dnsManagement.lastCheck", "Last check")}:{" "}
+              <span title={formatTime(entry.last_check_at)}>{relativeTime(entry.last_check_at, t)}</span>
               {" · "}{t("dnsManagement.lastSuccess", "Last success")}: {formatTime(entry.last_success_at)}
-              {entry.last_reason && entry.last_reason !== "ok" ? ` · ${entry.last_reason}` : ""}
+              {reasonKey ? <><br />{t(reasonKey, "")}</> : null}
             </div>
+            {isFiltering && (
+              <section className="grid gap-3 md:col-span-2">
+                <div>
+                  <div className="text-sm font-medium">{t("dnsManagement.filterTestDomains", "Filtering test domains")}</div>
+                  <p className="bp6-text-muted m-0 text-sm">
+                    {t("dnsManagement.filterTestDomainsHelp", "Enter one domain that should be blocked and one that should be allowed.", { group: entry.account_group })}
+                  </p>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <FormGroup label={t("dnsManagement.filterBlockDomain", "Domain that should be blocked")}>
+                    <InputGroup value={blockDomain} placeholder="ads.example" onChange={(e) => setBlockDomain(e.target.value)} />
+                  </FormGroup>
+                  <FormGroup label={t("dnsManagement.filterAllowDomain", "Domain that should be allowed")}>
+                    <InputGroup value={allowDomain} placeholder="example.com" onChange={(e) => setAllowDomain(e.target.value)} />
+                  </FormGroup>
+                </div>
+              </section>
+            )}
             <div className="flex flex-wrap items-center gap-2 md:col-span-2">
               <Switch
                 checked={entry.enabled}
@@ -145,7 +276,7 @@ const EntryRow: React.FC<{
                 intent={Intent.PRIMARY}
                 loading={busy}
                 text={t("common.save", "Save")}
-                onClick={() => void run(() => updateDnsEntry(entry.id, { name, account_group: group }))}
+                onClick={() => void save()}
               />
               <Button
                 loading={busy}
@@ -235,7 +366,7 @@ export const DnsManagementView: React.FC<DnsManagementViewProps> = ({ toasterRef
     setDesignatedBackup(group?.designated_backup_id || "");
   }, [data, groupName]);
 
-  const healthyCount = data?.entries.filter((e) => e.health_status === "healthy").length || 0;
+  const connectivityOkCount = data?.entries.filter((e) => connectivityStatus(e) === "ok").length || 0;
   const totalUsage = data?.entries.reduce((sum, e) => sum + e.usage_month, 0) || 0;
 
   const add = async () => {
@@ -249,7 +380,7 @@ export const DnsManagementView: React.FC<DnsManagementViewProps> = ({ toasterRef
       setInput("");
       setNotice(result.existed
         ? t("dnsManagement.alreadyExists", "That DNS is already in the registry.")
-        : `${result.entry.name} · ${healthLabel(result.entry.health_status, t).text}`);
+        : `${result.entry.name} · ${connectivityLabel(result.entry, t).text} · ${filteringLabel(result.entry, t).text}`);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -263,14 +394,12 @@ export const DnsManagementView: React.FC<DnsManagementViewProps> = ({ toasterRef
     setError(null);
     try {
       await updateDnsGroup(groupName, {
-        health: blockDomain.trim() || allowDomain.trim()
-          ? {
-              expected_block_domain: blockDomain.trim(),
-              expected_allow_domain: allowDomain.trim(),
-              primary_interval_sec: primaryInterval,
-              backup_interval_sec: backupInterval
-            }
-          : null,
+        health: {
+          expected_block_domain: blockDomain.trim(),
+          expected_allow_domain: allowDomain.trim(),
+          primary_interval_sec: primaryInterval,
+          backup_interval_sec: backupInterval
+        },
         quota: {
           monthly_budget: budget.trim() ? Number(budget) : undefined,
           auto_failover_on_threshold: autoFailover,
@@ -320,8 +449,8 @@ export const DnsManagementView: React.FC<DnsManagementViewProps> = ({ toasterRef
           <div className="bp6-text-muted text-sm">{t("dnsManagement.myDns", "My DNS")}</div>
         </Card>
         <Card elevation={Elevation.ONE} className="dark:border-gray-800 dark:bg-gray-900">
-          <div className="text-2xl font-bold">{healthyCount}</div>
-          <div className="bp6-text-muted text-sm">{t("dnsManagement.healthy", "Healthy")}</div>
+          <div className="text-2xl font-bold">{connectivityOkCount}</div>
+          <div className="bp6-text-muted text-sm">{t("dnsManagement.connectivityOkCount", "Connectivity OK")}</div>
         </Card>
         <Card elevation={Elevation.ONE} className="dark:border-gray-800 dark:bg-gray-900">
           <div className="text-2xl font-bold">{totalUsage.toLocaleString()}</div>
@@ -406,24 +535,27 @@ export const DnsManagementView: React.FC<DnsManagementViewProps> = ({ toasterRef
                   onChange={(e) => setGroupName(e.target.value)}
                 />
               </FormGroup>
+              <p className="bp6-text-muted m-0 text-sm">
+                {t("dnsManagement.groupIntervalHelp", "These are only defaults for entries whose check interval is set to the account group default.")}
+              </p>
               <div className="grid gap-3 md:grid-cols-2">
-                <FormGroup label={t("dnsManagement.blockDomain", "Hostname that must be blocked")}>
+                <FormGroup label={t("dnsManagement.filterBlockDomain", "Domain that should be blocked")}>
                   <InputGroup value={blockDomain} placeholder="ads.example" onChange={(e) => setBlockDomain(e.target.value)} />
                 </FormGroup>
-                <FormGroup label={t("dnsManagement.allowDomain", "Hostname that must resolve")}>
+                <FormGroup label={t("dnsManagement.filterAllowDomain", "Domain that should be allowed")}>
                   <InputGroup value={allowDomain} placeholder="example.com" onChange={(e) => setAllowDomain(e.target.value)} />
                 </FormGroup>
-                <FormGroup label={t("dnsManagement.primaryInterval", "Primary check interval")}>
+                <FormGroup label={t("dnsManagement.primaryInterval", "Default check interval when this is the first filtering entry")}>
                   <HTMLSelect
                     value={String(primaryInterval)}
-                    options={[300, 900, 1800, 3600].map((sec) => ({ label: `${sec / 60} min`, value: String(sec) }))}
+                    options={[...new Set([300, 900, 1800, 3600, 10800, primaryInterval])].sort((a, b) => a - b).map((sec) => ({ label: intervalLabel(sec, t), value: String(sec) }))}
                     onChange={(e) => setPrimaryInterval(Number(e.target.value))}
                   />
                 </FormGroup>
-                <FormGroup label={t("dnsManagement.backupInterval", "Backup check interval")}>
+                <FormGroup label={t("dnsManagement.backupInterval", "Default check interval for other entries")}>
                   <HTMLSelect
                     value={String(backupInterval)}
-                    options={[900, 1800, 3600, 7200].map((sec) => ({ label: `${sec / 60} min`, value: String(sec) }))}
+                    options={[...new Set([900, 1800, 3600, 7200, 10800, backupInterval])].sort((a, b) => a - b).map((sec) => ({ label: intervalLabel(sec, t), value: String(sec) }))}
                     onChange={(e) => setBackupInterval(Number(e.target.value))}
                   />
                 </FormGroup>

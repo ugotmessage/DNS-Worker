@@ -16,6 +16,7 @@ interface RegistryRow {
   consecutive_failures: number;
   consecutive_successes: number;
   last_reason: string | null;
+  check_interval_sec: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -46,7 +47,8 @@ function toEntry(row: RegistryRow): DnsRegistryEntry {
   return {
     ...row,
     kind: row.kind as DnsKind,
-    enabled: row.enabled !== 0
+    enabled: row.enabled !== 0,
+    check_interval_sec: row.check_interval_sec == null ? null : Number(row.check_interval_sec)
   };
 }
 
@@ -83,8 +85,8 @@ export class DnsRegistryModel {
         `INSERT INTO dns_registry
            (id, owner_id, name, url, normalized_url, kind, account_group, enabled,
             health_status, last_check_at, last_success_at, consecutive_failures,
-            consecutive_successes, last_reason, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            consecutive_successes, last_reason, check_interval_sec, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         entry.id,
@@ -101,6 +103,7 @@ export class DnsRegistryModel {
         entry.consecutive_failures,
         entry.consecutive_successes,
         entry.last_reason,
+        entry.check_interval_sec ?? null,
         entry.created_at,
         entry.updated_at
       )
@@ -110,7 +113,7 @@ export class DnsRegistryModel {
   async update(
     ownerId: string,
     id: string,
-    fields: Partial<Pick<DnsRegistryEntry, "name" | "account_group" | "enabled">>,
+    fields: Partial<Pick<DnsRegistryEntry, "name" | "account_group" | "enabled" | "check_interval_sec">>,
     now: number
   ): Promise<boolean> {
     const sets: string[] = ["updated_at = ?"];
@@ -118,6 +121,7 @@ export class DnsRegistryModel {
     if (fields.name !== undefined) { sets.push("name = ?"); binds.push(fields.name); }
     if (fields.account_group !== undefined) { sets.push("account_group = ?"); binds.push(fields.account_group); }
     if (fields.enabled !== undefined) { sets.push("enabled = ?"); binds.push(fields.enabled ? 1 : 0); }
+    if (fields.check_interval_sec !== undefined) { sets.push("check_interval_sec = ?"); binds.push(fields.check_interval_sec); }
     binds.push(ownerId, id);
     const res = await this.db
       .prepare(`UPDATE dns_registry SET ${sets.join(", ")} WHERE owner_id = ? AND id = ?`)

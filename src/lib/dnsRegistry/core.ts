@@ -15,7 +15,56 @@ import { normalizeNextDnsUrl } from "../nextdnsQuota";
 import { validatePinnedNextDnsUrl } from "../nextdnsFailover/hosts";
 import { isSafeUrl } from "../../utils/validator";
 
+/**
+ * `kind` names what an entry is. For filtering entries it is the filtering
+ * provider: today only "nextdns" exists. Adding another DNS filtering
+ * provider means a new kind here plus wiring its classification probe
+ * (src/lib/dnsRegistry/health.ts, src/lib/nextdnsFailover/classify.ts) and
+ * quota accounting (src/lib/nextdnsQuota.ts); the UI already speaks in
+ * generic "DNS filtering" terms and only shows the provider as a badge.
+ */
 export type DnsKind = "nextdns" | "doh" | "dot" | "classic";
+
+/** Kinds that provide DNS filtering (the "teacher" role in a profile). */
+export function isFilteringKind(kind: DnsKind): boolean {
+  return kind === "nextdns";
+}
+
+/** Selectable per-entry check intervals in seconds; 0 = no periodic check. */
+export const CHECK_INTERVAL_OPTIONS_SEC = [300, 900, 1800, 3600, 10800, 0] as const;
+
+export function sanitizeCheckIntervalSec(raw: unknown): { ok: true; value: number | null } | { ok: false } {
+  if (raw === null || raw === undefined) return { ok: true, value: null };
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isInteger(n) || !(CHECK_INTERVAL_OPTIONS_SEC as readonly number[]).includes(n)) {
+    return { ok: false };
+  }
+  return { ok: true, value: n };
+}
+
+/**
+ * Effective periodic check interval for an entry. An explicit per-entry
+ * choice wins (0 disables periodic checks). NULL inherits the legacy
+ * behaviour: filtering entries use their account group's primary interval
+ * when they are a profile's first filtering reference and the backup
+ * interval otherwise; general DNS is hourly.
+ */
+export function effectiveCheckIntervalSec(
+  entry: Pick<DnsRegistryEntry, "kind" | "check_interval_sec" | "builtin">,
+  group: { primary_interval_sec: number; backup_interval_sec: number } | null | undefined,
+  isPrimaryReference: boolean
+): number | null {
+  if (entry.builtin) return null;
+  if (entry.check_interval_sec !== null && entry.check_interval_sec !== undefined) {
+    return entry.check_interval_sec;
+  }
+  if (isFilteringKind(entry.kind)) {
+    return isPrimaryReference
+      ? (group?.primary_interval_sec || 900)
+      : (group?.backup_interval_sec || 3600);
+  }
+  return 3600;
+}
 
 export interface DnsRegistryEntry {
   id: string;
@@ -32,13 +81,15 @@ export interface DnsRegistryEntry {
   consecutive_failures: number;
   consecutive_successes: number;
   last_reason: string | null;
+  /** Explicit per-entry check interval; null inherits the group interval. */
+  check_interval_sec?: number | null;
   created_at: number;
   updated_at: number;
   builtin?: boolean;
 }
 
 export interface DnsRefs {
-  /** Ordered NextDNS teacher entry ids (registry or builtin — builtin has no NextDNS). */
+  /** Ordered DNS-filtering entry ids (the "teacher" role; provider is per-entry kind). */
   teacher_ids: string[];
   disabled_teacher_ids?: string[];
   /** Ordered allow-resolver entry ids; primary first, then backups. */
@@ -91,6 +142,7 @@ export function builtinDnsEntries(env?: { PRESET_UPSTREAMS?: string }): DnsRegis
       consecutive_failures: 0,
       consecutive_successes: 0,
       last_reason: null,
+      check_interval_sec: null,
       created_at: 0,
       updated_at: 0,
       builtin: true

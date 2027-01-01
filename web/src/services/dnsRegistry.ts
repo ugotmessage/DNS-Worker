@@ -4,6 +4,7 @@ export interface DnsRegistryReference {
   profile_id: string;
   profile_name: string;
   roles: string[];
+  teacher_order?: number | null;
 }
 
 export interface DnsRegistryEntryView {
@@ -19,6 +20,12 @@ export interface DnsRegistryEntryView {
   last_check_at: number | null;
   last_success_at: number | null;
   last_reason: string | null;
+  /** Explicit per-entry interval; null inherits the account-group default. */
+  check_interval_sec: number | null;
+  /** Interval the scheduler actually uses; null for built-ins, 0 = no periodic check. */
+  effective_check_interval_sec: number | null;
+  health_block_domain: string | null;
+  health_allow_domain: string | null;
   usage_month: number;
   references: DnsRegistryReference[];
   reference_count: number;
@@ -76,7 +83,14 @@ export function addDnsEntry(input: { url: string; name?: string; account_group?:
   });
 }
 
-export function updateDnsEntry(id: string, fields: { name?: string; account_group?: string; enabled?: boolean }) {
+export function updateDnsEntry(id: string, fields: {
+  name?: string;
+  account_group?: string;
+  enabled?: boolean;
+  check_interval_sec?: number | null;
+  health_block_domain?: string;
+  health_allow_domain?: string;
+}) {
   return request<{ entry: DnsRegistryEntryView }>(`/api/account/dns-registry/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: JSON.stringify(fields)

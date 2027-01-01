@@ -203,6 +203,8 @@ export interface ProfileReference {
   profile_id: string;
   profile_name: string;
   roles: string[];
+  /** Position in the profile's DNS-filtering reference order, when referenced that way. */
+  teacher_order?: number | null;
 }
 
 /** Which profiles reference an entry (by ref id, or legacy URL pre-migration). */
@@ -227,7 +229,8 @@ export async function referencesForEntry(
     }
     const roles: string[] = [];
     const refs = readDnsRefs(settings);
-    if (refs?.teacher_ids.includes(entryId)) roles.push("teacher");
+    const teacherOrder = refs ? refs.teacher_ids.indexOf(entryId) : -1;
+    if (teacherOrder >= 0) roles.push("teacher");
     if (refs?.allow_resolver_ids.includes(entryId)) roles.push("allow_resolver");
     if (refs?.upstream_id === entryId) roles.push("upstream");
     if (!roles.length && normalized) {
@@ -238,7 +241,14 @@ export async function referencesForEntry(
       ];
       if (legacyUrls.some((url) => url && normalizeDnsUrl(url) === normalized)) roles.push("legacy");
     }
-    if (roles.length) out.push({ profile_id: row.id, profile_name: row.name, roles });
+    if (roles.length) {
+      out.push({
+        profile_id: row.id,
+        profile_name: row.name,
+        roles,
+        teacher_order: teacherOrder >= 0 ? teacherOrder : null
+      });
+    }
   }
   return out;
 }
@@ -274,6 +284,7 @@ export async function ensureRegistryEntry(
     consecutive_failures: 0,
     consecutive_successes: 0,
     last_reason: null,
+    check_interval_sec: null,
     created_at: now,
     updated_at: now
   };

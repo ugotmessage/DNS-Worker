@@ -8,7 +8,7 @@ import { SettingsHeader } from "./components/SettingsHeader";
 import { QueryFlow, type FlowNode, type FlowNodeId } from "./components/QueryFlow";
 import { AllowRefsPanel, TeacherRefsPanel } from "./components/DnsRefsPanel";
 import { entryName } from "../DnsManagementView/utils/dnsRegistryUi";
-import { healthLabel } from "../DnsManagementView";
+import { connectivityLabel, filteringLabel } from "../DnsManagementView";
 import { DefaultPolicyCard } from "./components/DefaultPolicyCard";
 import { LogRetentionCard } from "./components/LogRetentionCard";
 import { LocalRetentionCard } from "./components/LocalRetentionCard";
@@ -355,15 +355,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
   const teacherEntries = refs.teacher_ids
     .map((id) => [...(registry?.entries || []), ...(registry?.builtins || [])].find((entry) => entry.id === id))
     .filter(Boolean);
-  const teacherHealth = teacherEntries.length === 1
-    ? healthLabel(teacherEntries[0]!.health_status, t)
-    : teacherEntries.some((entry) => entry!.health_status === "unavailable")
-      ? healthLabel("unavailable", t)
-      : teacherEntries.some((entry) => entry!.health_status === "filter_failed")
-        ? healthLabel("filter_failed", t)
-        : teacherEntries.length && teacherEntries.every((entry) => entry!.health_status === "healthy")
-          ? healthLabel("healthy", t)
-          : undefined;
+  // Worst filtering/connectivity fact across referenced entries, using the
+  // same split labels as DNS Management (never one merged health word).
+  const worstTeacherEntry =
+    teacherEntries.find((entry) => entry!.health_status === "unavailable") ||
+    teacherEntries.find((entry) => entry!.health_status === "filter_failed") ||
+    teacherEntries.find((entry) => entry!.health_status === "reachable") ||
+    teacherEntries[0];
+  const teacherHealth = worstTeacherEntry
+    ? (worstTeacherEntry.health_status === "unavailable"
+        ? connectivityLabel(worstTeacherEntry, t)
+        : filteringLabel(worstTeacherEntry, t))
+    : undefined;
   const teacherEnabled = decisions.enabled ?? teacherNames.length > 0;
   const learningEnabled = decisions.learning_enabled ?? (teacherEnabled && teacherNames.length > 0);
   const unknownPolicy = decisions.unknown_policy || "BLOCK";
@@ -405,8 +408,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
     },
     {
       id: "teacher",
-      title: t("dnsManagement.flowTeacher", "NextDNS teacher"),
-      summary: `${t("dnsManagement.teacherOrder", "Teacher order")}: ${teacherNames.length ? teacherNames.join(" \u2192 ") : t("dnsManagement.none", "None")} · ${t("dnsManagement.teacherEnabled", "Ask the teacher for unknown domains")}: ${onOff(teacherEnabled)} · ${t("dnsManagement.learning", "Learn teacher verdicts locally")}: ${onOff(learningEnabled)}`,
+      title: t("dnsManagement.flowTeacher", "DNS filtering (teacher)"),
+      summary: `${t("dnsManagement.teacherOrder", "DNS filtering order")}: ${teacherNames.length ? teacherNames.join(" \u2192 ") : t("dnsManagement.none", "None")} · ${t("dnsManagement.teacherEnabled", "Ask DNS filtering for unknown domains")}: ${onOff(teacherEnabled)} · ${t("dnsManagement.learning", "Learn DNS filtering verdicts locally")}: ${onOff(learningEnabled)}`,
       status: !teacherEnabled
         ? { text: t("dnsManagement.disabled", "Disabled"), intent: Intent.WARNING }
         : teacherHealth
@@ -426,7 +429,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
     {
       id: "block",
       title: t("dnsManagement.flowBlock", "When there's no answer or it's blocked"),
-      summary: `${t("settings.onNoMatch", "On No Match")}: ${defaultPolicyLabel} · ${t("settings.blockModeTitle", "Block Response Mode")}: ${blockModeLabel(t, settings.block_mode)} · ${t("dnsManagement.unknownPolicy", "When the teacher has no answer")}: ${unknownLabel}`
+      summary: `${t("settings.onNoMatch", "On No Match")}: ${defaultPolicyLabel} · ${t("settings.blockModeTitle", "Block Response Mode")}: ${blockModeLabel(t, settings.block_mode)} · ${t("dnsManagement.unknownPolicy", "When DNS filtering has no answer")}: ${unknownLabel}`
     },
     {
       id: "other",

@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import type { ProfileSettings } from "../types";
 import type { DnsRegistryEntryView, DnsRegistryView } from "../../../services/dnsRegistry";
 import { allRegistryEntries, refsOf, selectableAllowResolvers, selectableTeachers } from "../../DnsManagementView/utils/dnsRegistryUi";
-import { healthLabel } from "../../DnsManagementView";
+import { connectivityLabel, filteringLabel } from "../../DnsManagementView";
 
 interface PanelProps {
   settings: ProfileSettings;
@@ -13,7 +13,7 @@ interface PanelProps {
   registry: DnsRegistryView | null;
 }
 
-/** Teacher stage: NextDNS references in failover order + decision policy. */
+/** DNS filtering stage: filtering-service references in failover order + decision policy. */
 export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, registry }) => {
   const { t } = useTranslation();
   const refs = refsOf(settings);
@@ -51,7 +51,7 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
       <p className="bp6-text-muted m-0 text-sm">
         {t(
           "dnsManagement.teacherHelp",
-          "Unknown domains are sent to these NextDNS teachers in order. Cache, local rules, external lists, and learned verdicts are handled locally first; blocks are answered locally."
+          "Unknown domains are sent to these DNS filtering services (the teacher) in order. Currently supported filtering provider: NextDNS; other DNS filtering providers can be added later. Cache, local rules, external lists, and learned verdicts are handled locally first; blocks are answered locally."
         )}{" "}
         <Link to="/dns">{t("dnsManagement.manageInRegistry", "Manage entries in DNS Management")}</Link>
       </p>
@@ -64,21 +64,22 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
         <Callout intent={Intent.WARNING}>
           {t(
             "dnsManagement.healthDomainsMissing",
-            "Multiple teachers are referenced, but no account group has health-check hostnames yet, so automatic failover is not active. Set them under Advanced in DNS Management."
+            "Multiple DNS filtering entries are referenced, but the first entry's account group has no filtering test domains yet, so automatic failover is not active. Set Filtering test domains on that entry in DNS Management."
           )}
         </Callout>
       )}
       {refs.teacher_ids.length === 0 && (
         <Callout>
-          {t("dnsManagement.noTeachers", "No teacher referenced. Unknown domains follow the default policy.")}
+          {t("dnsManagement.noTeachers", "No DNS filtering referenced. Unknown domains follow the default policy.")}
         </Callout>
       )}
-      <div className="text-sm font-medium">{t("dnsManagement.teacherOrder", "Teacher order")}</div>
+      <div className="text-sm font-medium">{t("dnsManagement.teacherOrder", "DNS filtering order")}</div>
       <div className="grid gap-2">
         {refs.teacher_ids.map((id, index) => {
           const entry = allRegistryEntries(registry).find((e) => e.id === id);
           const disabled = (refs.disabled_teacher_ids || []).includes(id) || entry?.enabled === false;
-          const health = entry ? healthLabel(entry.health_status, t) : null;
+          const connectivity = entry ? connectivityLabel(entry, t) : null;
+          const filtering = entry ? filteringLabel(entry, t) : null;
           return (
             <div
               key={id}
@@ -86,7 +87,8 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
             >
               <Tag minimal round>{index + 1}</Tag>
               <strong className="min-w-0 flex-1 break-words">{entry?.name || id}</strong>
-              {health && <Tag minimal round intent={health.intent}>{health.text}</Tag>}
+              {connectivity && <Tag minimal round intent={connectivity.intent}>{connectivity.text}</Tag>}
+              {filtering && <Tag minimal round intent={filtering.intent}>{filtering.text}</Tag>}
               <Switch
                 checked={!disabled}
                 label={t("dnsManagement.enabled", "Enabled")}
@@ -113,13 +115,13 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
           );
         })}
       </div>
-      <FormGroup label={t("dnsManagement.addTeacher", "Add a teacher")}>
+      <FormGroup label={t("dnsManagement.addTeacher", "Add DNS filtering")}>
         <HTMLSelect
           value=""
           options={[
             { label: teacherOptions.length
-              ? t("dnsManagement.selectTeacher", "Select a NextDNS entry…")
-              : t("dnsManagement.noMoreTeachers", "No more NextDNS entries — add one in DNS Management"),
+              ? t("dnsManagement.selectTeacher", "Select a DNS filtering entry…")
+              : t("dnsManagement.noMoreTeachers", "No more DNS filtering entries — add one in DNS Management"),
               value: "" },
             ...teacherOptions.map((e) => ({ label: `${e.name} (${e.masked_url})`, value: e.id }))
           ]}
@@ -131,12 +133,12 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
       <div className="grid gap-2">
         <Switch
           checked={teacherEnabled}
-          label={t("dnsManagement.teacherEnabled", "Ask the teacher for unknown domains")}
+          label={t("dnsManagement.teacherEnabled", "Ask DNS filtering for unknown domains")}
           onChange={(e) => updateDecisions({ enabled: e.currentTarget.checked })}
         />
         <Switch
           checked={learningEnabled}
-          label={t("dnsManagement.learning", "Learn teacher verdicts locally")}
+          label={t("dnsManagement.learning", "Learn DNS filtering verdicts locally")}
           onChange={(e) => updateDecisions({ learning_enabled: e.currentTarget.checked })}
         />
       </div>
@@ -165,7 +167,7 @@ export const AllowRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, re
       <p className="bp6-text-muted m-0 text-sm">
         {t(
           "dnsManagement.allowHelp",
-          "After the teacher allows a domain, the primary resolver fetches the real answer; the backup is used only on timeout, connection failure, or SERVFAIL. NextDNS cannot be chosen here, so teacher queries are not double-counted."
+          "After DNS filtering allows a domain, the primary resolver fetches the real answer; the backup is used only on timeout, connection failure, or SERVFAIL. Filtering entries cannot be chosen here, so filtering queries are not double-counted."
         )}{" "}
         <Link to="/dns">{t("dnsManagement.manageInRegistry", "Manage entries in DNS Management")}</Link>
       </p>
@@ -199,7 +201,7 @@ export const AllowRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, re
         label={t("dnsManagement.generalUpstream", "General upstream")}
         helperText={t(
           "dnsManagement.generalUpstreamHelp",
-          "Used for local whitelist passes, paused filtering, and when the teacher is off."
+          "Used for local whitelist passes, paused filtering, and when DNS filtering is off."
         )}
       >
         <HTMLSelect
