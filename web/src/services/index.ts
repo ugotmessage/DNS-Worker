@@ -8,3 +8,4 @@ export * from "./e2ee";
 export * from "./logsWs";
 export * from "./userLists";
 export * from "./types";
+export * from "./dnsRegistry";

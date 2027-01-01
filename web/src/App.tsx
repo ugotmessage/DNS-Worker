@@ -39,6 +39,10 @@ const SetupView = lazyWithPreload(() =>
   import("./views/SetupView").then((m) => ({ default: m.SetupView })),
 );
 
+const DnsManagementView = lazyWithPreload(() =>
+  import("./views/DnsManagementView").then((m) => ({ default: m.DnsManagementView })),
+);
+
 function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 768 : true
@@ -234,6 +238,10 @@ function App() {
                 onSavingChange={setIsSaving}
               />
             )}
+          />
+          <Route
+            path="/dns"
+            element={wrapMainLayout(<DnsManagementView onSavingChange={setIsSaving} toasterRef={toasterRef} />)}
           />
           <Route
             path="/account"

@@ -19,6 +19,7 @@ import {
   User as UserIcon,
   LogOut,
   Server,
+  Network,
 } from "lucide-react";
 import { clsx } from "clsx";
 import type { TFunction } from "i18next";
@@ -194,7 +195,17 @@ export const SidebarNavMenu: React.FC<SidebarNavMenuProps> = ({
           );
         })}
 
-        {/* Group 3: Preferences */}
+        {/* Group 3: DNS registry (account level) */}
+        {renderGroupHeader(t("nav.groupDns", "DNS"))}
+        <MenuItem
+          href="/dns"
+          icon={<Network size={18} />}
+          text={showText ? t("nav.dnsManagement", "DNS 管理") : ""}
+          active={location.pathname.startsWith("/dns")}
+          onClick={createSpaLinkClickHandler("/dns", navigate, closeMobileSidebar)}
+        />
+
+        {/* Group 4: Preferences */}
         {renderGroupHeader(t("nav.groupPreferences", "Preferences"))}
         <MenuItem
           href="/account"
