@@ -147,8 +147,8 @@ console.log("PASS flow naming consistency");
 // --- Generic DNS-filtering terminology + split status (Park 2027-01-01) ---
 for (const { name, data } of locales) {
   const dns = JSON.stringify(data.dnsManagement);
-  assert.ok(!dns.includes("NextDNS 老師") && !dns.includes("NextDNS 老师") && !dns.includes("NextDNS teacher"),
-    `${name} must not hard-code NextDNS as the teacher`);
+  assert.ok(!dns.includes("老師") && !dns.includes("老师") && !dns.includes("(teacher)"),
+    `${name} must not use the teacher metaphor in user-visible strings`);
   for (const key of [
     "dnsManagement.flowTeacher", "dnsManagement.teacherOrder", "dnsManagement.teacherEnabled",
     "dnsManagement.learning", "dnsManagement.unknownPolicy", "dnsManagement.addTeacher",

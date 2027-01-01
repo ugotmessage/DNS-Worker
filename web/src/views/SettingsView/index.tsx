@@ -408,7 +408,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
     },
     {
       id: "teacher",
-      title: t("dnsManagement.flowTeacher", "DNS filtering (teacher)"),
+      title: t("dnsManagement.flowTeacher", "DNS filtering"),
       summary: `${t("dnsManagement.teacherOrder", "DNS filtering order")}: ${teacherNames.length ? teacherNames.join(" \u2192 ") : t("dnsManagement.none", "None")} · ${t("dnsManagement.teacherEnabled", "Ask DNS filtering for unknown domains")}: ${onOff(teacherEnabled)} · ${t("dnsManagement.learning", "Learn DNS filtering verdicts locally")}: ${onOff(learningEnabled)}`,
       status: !teacherEnabled
         ? { text: t("dnsManagement.disabled", "Disabled"), intent: Intent.WARNING }

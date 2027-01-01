@@ -22,7 +22,7 @@ export interface FlowNode {
 
 /**
  * Clickable query-pipeline diagram. Nodes mirror the real pipeline order
- * (cache -> local/external rules -> learned verdicts -> DNS filtering (teacher) ->
+ * (cache -> local/external rules -> learned verdicts -> DNS filtering ->
  * block locally / allow via resolver -> response shaping). Selecting a
  * node opens only that stage's settings below the diagram.
  */

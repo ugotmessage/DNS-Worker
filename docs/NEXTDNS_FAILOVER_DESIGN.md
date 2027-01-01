@@ -32,7 +32,7 @@ Telegram 設定包含收件 Chat ID、伺服器端保管的 Bot Token，以及�
 
 DNS 不再綁在單一設定檔底下。帳號層級的 DNS 管理總表（`/dns`）是私人 DNS 的唯一管理入口：每筆包含 owner、名稱、網址、類型（NextDNS／DoH／DoT／傳統 DNS）、帳號群組、啟用狀態、健康狀態與上次檢查時間。內建 DNS（包含 Google 與 Cloudflare）不進資料庫，以固定 `builtin:` ID 引用且唯讀。跨帳號不可見，也不可引用其他帳號的私人 DNS；仍被設定檔引用的項目不可刪除，API 與介面會列出引用者。
 
-設定檔只保存引用與順序：`dns_refs.teacher_ids` 是 DNS 過濾（老師角色）的 failover 順序，`disabled_teacher_ids` 是該設定檔內的停用狀態，`allow_resolver_ids` 是 DNS 過濾放行後取得真實答案的主備解析者，`upstream_id` 是白名單放行、暫停過濾與 DNS 過濾關閉時使用的一般上游。放行解析者預設 Google → Cloudflare，只在逾時、連線失敗或 SERVFAIL 時切換；NXDOMAIN 等正常答案不切換。DNS 過濾項目不可選作放行解析者，前端不列出、後端也拒絕，避免過濾查詢與解析查詢重複消耗額度。目前支援的過濾服務提供者只有 NextDNS（總表 `kind = nextdns`，清單徽章顯示實際服務名）；未來新增其他 DNS 過濾提供者時，新增 `kind` 並接上其分類探測與額度計算，介面用語已是通用的「DNS 過濾」。
+設定檔只保存引用與順序：`dns_refs.teacher_ids` 是 DNS 過濾的 failover 順序，`disabled_teacher_ids` 是該設定檔內的停用狀態，`allow_resolver_ids` 是 DNS 過濾放行後取得真實答案的主備解析者，`upstream_id` 是白名單放行、暫停過濾與 DNS 過濾關閉時使用的一般上游。放行解析者預設 Google → Cloudflare，只在逾時、連線失敗或 SERVFAIL 時切換；NXDOMAIN 等正常答案不切換。DNS 過濾項目不可選作放行解析者，前端不列出、後端也拒絕，避免過濾查詢與解析查詢重複消耗額度。目前支援的過濾服務提供者只有 NextDNS（總表 `kind = nextdns`，清單徽章顯示實際服務名）；未來新增其他 DNS 過濾提供者時，新增 `kind` 並接上其分類探測與額度計算，介面用語已是通用的「DNS 過濾」。
 
 查詢流程維持本機優先：快取、本機白黑名單、外部名單與已學判定先處理；未知網域才依序詢問 DNS 過濾服務；封鎖由本機回應；放行才交給放行解析者。設定檔頁以可點的查詢流程圖呈現每個環節的目前值，點節點只開啟該環節設定，不再平鋪所有卡片，也不再提供上游 NextDNS ID、來源網址表單或分類器 URL 三個重複入口。
 

@@ -51,7 +51,7 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
       <p className="bp6-text-muted m-0 text-sm">
         {t(
           "dnsManagement.teacherHelp",
-          "Unknown domains are sent to these DNS filtering services (the teacher) in order. Currently supported filtering provider: NextDNS; other DNS filtering providers can be added later. Cache, local rules, external lists, and learned verdicts are handled locally first; blocks are answered locally."
+          "Unknown domains are sent to these DNS filtering services in order. Currently supported filtering provider: NextDNS; other DNS filtering providers can be added later. Cache, local rules, external lists, and learned verdicts are handled locally first; blocks are answered locally."
         )}{" "}
         <Link to="/dns">{t("dnsManagement.manageInRegistry", "Manage entries in DNS Management")}</Link>
       </p>
