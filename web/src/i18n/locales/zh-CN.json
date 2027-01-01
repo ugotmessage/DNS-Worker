@@ -866,7 +866,7 @@
     "allowAll": "允许所有查询",
     "blockAll": "拦截所有查询",
     "logRetentionTitle": "日志留存",
-    "retentionDuration": "留存时长",
+    "retentionDuration": "日志留存时长",
     "retentionDesc": "日志将自动清除。",
     "skipLogOnPass": "不记录放行记录",
     "skipLogOnPassDesc": "放行查询也会写进日志，并标示这次是问 NextDNS 还是自己处理，让日志和统计看到同一批结果。",

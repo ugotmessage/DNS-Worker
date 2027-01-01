@@ -873,7 +873,7 @@
     "allowAll": "允許所有查詢",
     "blockAll": "攔截所有查詢",
     "logRetentionTitle": "日誌留存",
-    "retentionDuration": "留存時長",
+    "retentionDuration": "日誌留存時長",
     "retentionDesc": "日誌將自動清除。",
     "skipLogOnPass": "不記錄放行紀錄",
     "skipLogOnPassDesc": "放行查詢也會寫進日誌，並標示這次是問 NextDNS 還是自己處理，讓日誌和統計看到同一批結果。",

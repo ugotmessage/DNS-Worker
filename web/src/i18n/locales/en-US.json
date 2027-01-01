@@ -873,7 +873,7 @@
     "allowAll": "Allow all queries",
     "blockAll": "Block all queries",
     "logRetentionTitle": "Log Retention",
-    "retentionDuration": "Duration",
+    "retentionDuration": "Log retention duration",
     "retentionDesc": "Logs are cleared automatically.",
     "skipLogOnPass": "Do not log allowed queries",
     "skipLogOnPassDesc": "Allowed queries are also written to the log, with whether this query asked NextDNS or was handled locally, so the log matches the statistics.",
