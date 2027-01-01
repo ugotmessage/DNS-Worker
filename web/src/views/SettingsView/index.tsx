@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { Spinner, Intent } from "@blueprintjs/core";
+import { Card, Spinner, Intent } from "@blueprintjs/core";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 import type {  Profile, ProfileSettings, SettingsViewProps, TestResponse  } from "./types";
 import { SettingsHeader } from "./components/SettingsHeader";
-import { DomainDecisionCard } from "../RulesView/components/DomainDecisionCard";
-import { NextDnsFailoverCard } from "./components/NextDnsFailoverCard";
-import { UpstreamCard } from "./components/UpstreamCard";
+import { QueryFlow, type FlowNode, type FlowNodeId } from "./components/QueryFlow";
+import { AllowRefsPanel, TeacherRefsPanel } from "./components/DnsRefsPanel";
+import { entryName } from "../DnsManagementView/utils/dnsRegistryUi";
+import { healthLabel } from "../DnsManagementView";
 import { DefaultPolicyCard } from "./components/DefaultPolicyCard";
 import { LogRetentionCard } from "./components/LogRetentionCard";
 import { LocalRetentionCard } from "./components/LocalRetentionCard";
@@ -23,7 +25,9 @@ import {
   updateProfileSettings,
   testResolution,
   getProfileRules,
-  getProfileLists
+  getProfileLists,
+  getDnsRegistry,
+  type DnsRegistryView
 } from "../../services";
 import { executeWithTimeout } from "../../utils/async";
 import { subscribeWebMcpDataChanged } from "../../webmcp";
@@ -33,6 +37,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
   const [settings, setSettings] = useState<ProfileSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [registry, setRegistry] = useState<DnsRegistryView | null>(null);
+  const [selectedNode, setSelectedNode] = useState<FlowNodeId>("teacher");
   const { t } = useTranslation();
 
   useEffect(() => {
@@ -76,6 +82,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
     } finally {
       setLoading(false);
     }
+  }, [profileId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getDnsRegistry().then((view) => { if (!cancelled) setRegistry(view); }).catch(() => { if (!cancelled) setRegistry(null); });
+    return () => { cancelled = true; };
   }, [profileId]);
 
   useEffect(() => {
@@ -163,11 +175,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
     const currentSeq = ++saveSeqRef.current;
     setSaving(true);
     try {
-      // Domain decisions are saved through their own settings endpoints. Omit
-      // the older copy held by this view when saving other profile settings.
-      const ordinarySettings = { ...settingsToSave };
-      delete ordinarySettings.domain_decisions;
-      await executeWithTimeout(updateProfileSettings(profileId, ordinarySettings as any), 10000);
+      const payload = cloneSettings(settingsToSave);
+      const teacherCount = payload.dns_refs?.teacher_ids.length ?? payload.domain_decisions?.endpoints?.length ?? (payload.domain_decisions?.classifier_url ? 1 : 0);
+      if (payload.domain_decisions && teacherCount === 0 && payload.domain_decisions.learning_enabled) {
+        payload.domain_decisions.learning_enabled = false;
+      }
+      await executeWithTimeout(updateProfileSettings(profileId, payload as any), 10000);
       if (currentSeq === saveSeqRef.current) {
         lastConfirmedSettingsRef.current = cloneSettings(settingsToSave);
         toasterRef?.current?.show({
@@ -309,8 +322,159 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
       </div>
     );
 
+  const refs = settings.dns_refs || {
+    teacher_ids: [],
+    disabled_teacher_ids: [],
+    allow_resolver_ids: ["builtin:google-doh", "builtin:cloudflare-doh"]
+  };
+  const decisions = settings.domain_decisions || {};
+  const builtinNames: Record<string, string> = {
+    "builtin:google-doh": "Google",
+    "builtin:cloudflare-doh": "Cloudflare"
+  };
+  const displayName = (id: string) => {
+    const name = entryName(registry, id);
+    return name === id ? (builtinNames[id] || id) : name;
+  };
+  const legacyTeacherNames = [...(decisions.endpoints || [])]
+    .sort((a, b) => a.order - b.order)
+    .map((endpoint) => endpoint.name)
+    .filter(Boolean);
+  const teacherNames = refs.teacher_ids.length
+    ? refs.teacher_ids.map((id) => {
+        const disabled = (refs.disabled_teacher_ids || []).includes(id);
+        return `${displayName(id)}${disabled ? ` (${t("dnsManagement.disabled", "Disabled")})` : ""}`;
+      })
+    : legacyTeacherNames;
+  const teacherEntries = refs.teacher_ids
+    .map((id) => [...(registry?.entries || []), ...(registry?.builtins || [])].find((entry) => entry.id === id))
+    .filter(Boolean);
+  const teacherHealth = teacherEntries.length === 1
+    ? healthLabel(teacherEntries[0]!.health_status, t)
+    : teacherEntries.some((entry) => entry!.health_status === "unavailable")
+      ? healthLabel("unavailable", t)
+      : teacherEntries.some((entry) => entry!.health_status === "filter_failed")
+        ? healthLabel("filter_failed", t)
+        : teacherEntries.length && teacherEntries.every((entry) => entry!.health_status === "healthy")
+          ? healthLabel("healthy", t)
+          : undefined;
+  const teacherEnabled = decisions.enabled ?? teacherNames.length > 0;
+  const learningEnabled = decisions.learning_enabled ?? (teacherEnabled && teacherNames.length > 0);
+  const unknownPolicy = decisions.unknown_policy || "BLOCK";
+  const pauseActive = Boolean(settings.pause_filtering?.enabled && (!settings.pause_filtering.expires_at || settings.pause_filtering.expires_at > Math.floor(Date.now() / 1000)));
+  const echEnabled = typeof settings.best_effort_ech === "boolean"
+    ? settings.best_effort_ech
+    : Boolean(settings.best_effort_ech?.enabled);
+  const ttlEnabled = Object.values(settings.ttl_override || {}).filter((rule) => rule?.enabled).length;
+  const onOff = (enabled: boolean) => enabled
+    ? t("dnsManagement.enabled", "Enabled")
+    : t("dnsManagement.disabled", "Disabled");
+  const defaultPolicyLabel = settings.default_policy === "BLOCK"
+    ? t("settings.blockAll", "Block all queries")
+    : t("settings.allowAll", "Allow all queries");
+  const unknownLabel = unknownPolicy === "FAIL"
+    ? t("dnsManagement.unknownFail", "Fail closed (SERVFAIL)")
+    : t("dnsManagement.unknownBlock", "Block locally");
+
+  const flowNodes: FlowNode[] = [
+    {
+      id: "query",
+      title: t("dnsManagement.flowQuery", "Query arrives"),
+      summary: profile?.name || profileId
+    },
+    {
+      id: "cache",
+      title: t("dnsManagement.flowCache", "Cache"),
+      summary: t("dnsManagement.flowCacheSummary", "Answered locally when a valid cached verdict exists")
+    },
+    {
+      id: "rules",
+      title: t("dnsManagement.flowRules", "Local rules & lists"),
+      summary: pauseActive
+        ? t("dnsManagement.flowPauseActive", "Filtering is paused; queries bypass rules")
+        : t("dnsManagement.flowRulesSummary", "Whitelist, blacklist, external lists, then learned verdicts"),
+      status: pauseActive ? { text: t("settings.pauseFilteringTitle", "Pause Filtering"), intent: Intent.WARNING } : undefined
+    },
+    {
+      id: "teacher",
+      title: t("dnsManagement.flowTeacher", "NextDNS teacher"),
+      summary: teacherNames.length
+        ? `${teacherNames.join(" → ")} · ${t("dnsManagement.learning", "Learn teacher verdicts locally")}: ${onOff(learningEnabled)} · ${unknownLabel}`
+        : t("dnsManagement.noTeachers", "No teacher referenced. Unknown domains follow the default policy."),
+      status: !teacherEnabled
+        ? { text: t("dnsManagement.disabled", "Disabled"), intent: Intent.WARNING }
+        : teacherHealth
+    },
+    {
+      id: "allow",
+      title: t("dnsManagement.flowAllow", "Allow resolver"),
+      summary: `${refs.allow_resolver_ids.map(displayName).join(" → ") || "Google → Cloudflare"} · ${t("dnsManagement.generalUpstream", "General upstream")}: ${refs.upstream_id ? displayName(refs.upstream_id) : t("dnsManagement.defaultUpstream", "Default (Cloudflare)")}`
+    },
+    {
+      id: "response",
+      title: t("dnsManagement.flowResponse", "Response"),
+      summary: `ECS ${onOff(Boolean(settings.ecs?.enabled))} · ECH ${onOff(echEnabled)} · TTL ${ttlEnabled}`
+    }
+  ];
+  const branchNodes: FlowNode[] = [
+    {
+      id: "block",
+      title: t("dnsManagement.flowBlock", "Block / policy branch"),
+      summary: `${t("settings.defaultPolicyTitle", "Default Policy")}: ${defaultPolicyLabel} · ${settings.block_mode || "NULL_IP"} · ${t("dnsManagement.unknownPolicy", "When the teacher has no answer")}: ${unknownLabel}`
+    },
+    {
+      id: "other",
+      title: t("dnsManagement.flowOther", "Other settings"),
+      summary: `${t("settings.logRetentionTitle", "Log Retention")}: ${settings.log_retention_days} · ${t("settings.testToolTitle", "Resolution Test Tool")} · ${t("settings.dangerZone", "Danger Zone")}`
+    }
+  ];
+
+  const selectedPanel = () => {
+    switch (selectedNode) {
+      case "query":
+        return <p className="bp6-text-muted m-0 text-sm">{t("dnsManagement.flowQueryHelp", "Queries for this profile enter here. Rename or export the profile from the header above.")}</p>;
+      case "cache":
+        return <p className="bp6-text-muted m-0 text-sm">{t("dnsManagement.flowCacheHelp", "The DNS cache is automatic. Local log storage retention is under Other settings because it does not change DNS answers.")}</p>;
+      case "rules":
+        return (
+          <div className="grid gap-4">
+            <div className="flex flex-wrap gap-3 text-sm">
+              <Link to={`/dash/${profileId}/rules`}>{t("dnsManagement.flowRulesLink", "Open rules and learned verdicts")}</Link>
+              <Link to={`/dash/${profileId}/filter`}>{t("dnsManagement.flowFilterLink", "Open external filter lists")}</Link>
+            </div>
+            <PauseFilteringCard settings={settings} setSettings={handleSettingsChange} />
+          </div>
+        );
+      case "teacher":
+        return <TeacherRefsPanel settings={settings} setSettings={handleSettingsChange} registry={registry} />;
+      case "block":
+        return <DefaultPolicyCard settings={settings} setSettings={handleSettingsChange} />;
+      case "allow":
+        return <AllowRefsPanel settings={settings} setSettings={handleSettingsChange} registry={registry} />;
+      case "response":
+        return (
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+            <AdvancedEcsCard settings={settings} setSettings={handleSettingsChange} />
+            <BestEffortEchCard settings={settings} setSettings={handleSettingsChange} />
+            <TtlOverrideCard settings={settings} setSettings={handleSettingsChange} />
+          </div>
+        );
+      case "other":
+        return (
+          <div className="grid gap-6">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <LogRetentionCard settings={settings} setSettings={handleSettingsChange} isAdmin={currentUser?.role === "admin"} maxRetentionDays={currentUser?.max_log_retention_days ?? (currentUser?.role === "admin" ? 30 : 7)} />
+              <LocalRetentionCard profileId={profileId} toasterRef={toasterRef} />
+            </div>
+            <DnsTestCard testInput={testInput} setTestInput={setTestInput} handleDnsTest={handleDnsTest} testing={testing} testResult={testResult} />
+            <ProfileDangerZone profileId={profileId} toasterRef={toasterRef} />
+          </div>
+        );
+    }
+  };
+
   return (
-    <div className={`p-0 sm:px-4 lg:px-8 ${PAGE_CONTAINER_STANDARD} mx-auto space-y-8 pb-20`}>
+    <div className={`p-0 sm:px-4 lg:px-8 ${PAGE_CONTAINER_STANDARD} mx-auto space-y-6 pb-20`}>
       <SettingsHeader
         profile={profile}
         isEditingName={isEditingName}
@@ -320,33 +484,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
         updateProfileName={updateProfileName}
         exportProfile={exportProfile}
       />
-
-      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-6">
-        <UpstreamCard settings={settings} setSettings={handleSettingsChange} />
-        <DefaultPolicyCard settings={settings} setSettings={handleSettingsChange} />
-        <LogRetentionCard settings={settings} setSettings={handleSettingsChange} isAdmin={currentUser?.role === "admin"} maxRetentionDays={currentUser?.max_log_retention_days ?? (currentUser?.role === "admin" ? 30 : 7)} />
-        <LocalRetentionCard profileId={profileId} toasterRef={toasterRef} />
-        <AdvancedEcsCard settings={settings} setSettings={handleSettingsChange} />
-        <BestEffortEchCard settings={settings} setSettings={handleSettingsChange} />
-        <TtlOverrideCard settings={settings} setSettings={handleSettingsChange} />
-        <PauseFilteringCard settings={settings} setSettings={handleSettingsChange} />
-      </div>
-
-      <NextDnsFailoverCard key={profileId} profileId={profileId} />
-      <DomainDecisionCard key={profileId} profileId={profileId} settingsOnly />
-
-      <DnsTestCard
-        testInput={testInput}
-        setTestInput={setTestInput}
-        handleDnsTest={handleDnsTest}
-        testing={testing}
-        testResult={testResult}
-      />
-
-      <ProfileDangerZone
-        profileId={profileId}
-        toasterRef={toasterRef}
-      />
+      <section aria-label={t("dnsManagement.flowTitle", "Query flow")}>
+        <h2 className="mb-1 text-lg font-semibold">{t("dnsManagement.flowTitle", "Query flow")}</h2>
+        <p className="bp6-text-muted mb-3 text-sm">{t("dnsManagement.flowHelp", "Select a stage to edit only that stage. Current values are shown on each node.")}</p>
+        <QueryFlow nodes={flowNodes} branches={branchNodes} selected={selectedNode} onSelect={setSelectedNode} />
+      </section>
+      <Card>{selectedPanel()}</Card>
     </div>
   );
 };

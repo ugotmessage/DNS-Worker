@@ -19,8 +19,17 @@ export interface PauseFilteringSettings {
   expires_at: number;
 }
 
+export interface DnsRefs {
+  teacher_ids: string[];
+  disabled_teacher_ids?: string[];
+  allow_resolver_ids: string[];
+  upstream_id?: string;
+}
+
 export interface ProfileSettings {
-  upstream: string[]; // DoH URLs or Classic DNS
+  upstream: string[]; // Materialized legacy upstream; dns_refs is the source of truth
+  dns_refs?: DnsRefs;
+  allow_resolvers?: string[];
   ecs: {
     enabled: boolean;
     use_client_ip: boolean;
@@ -45,6 +54,17 @@ export interface ProfileSettings {
     classifier_url?: string;
     learning_enabled?: boolean;
     unknown_policy?: "BLOCK" | "FAIL";
+    endpoints?: Array<{
+      id: string;
+      name: string;
+      url: string;
+      enabled: boolean;
+      order: number;
+      account_group: string;
+    }>;
+    health?: unknown;
+    quota?: unknown;
+    telegram?: unknown;
   };
 }
 
