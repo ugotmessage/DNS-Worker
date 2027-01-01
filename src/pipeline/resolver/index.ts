@@ -114,7 +114,7 @@ export const pipelineResolver = {
           : echRes.answer;
       const parsedAnswers =
         overrideTtl !== undefined ? parseDNSAnswer(answer) : echRes.parsedAnswers;
-      const effectiveReason = echRes.effectiveReason;
+      const effectiveReason = echRes.effectiveReason || reason;
 
       const minTTL = getDnsCacheLifetime(answer);
 

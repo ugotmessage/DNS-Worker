@@ -95,7 +95,7 @@ function isResolverFailure(result: ResolutionResult): boolean {
   return rcode === 2;
 }
 
-async function resolveAllowWithFailover(
+export async function resolveAllowWithFailover(
   request: Request,
   query: DNSQuery,
   context: Context,

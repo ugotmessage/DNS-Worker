@@ -1,0 +1,282 @@
+/**
+ * Account-level DNS registry: normalization, legacy migration dedupe +
+ * idempotence, cross-owner isolation, delete protection, reference
+ * validation, and allow-resolver failover. Synthetic fixtures only.
+ */
+import assert from "node:assert/strict";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { NodeD1Database, runMigrations } from "../src/serverfull/db";
+import {
+  BUILTIN_CLOUDFLARE_ID,
+  BUILTIN_GOOGLE_ID,
+  defaultDnsName,
+  maskedDnsUrl,
+  normalizeDnsUrl,
+  readDnsRefs,
+  validateDnsUrl
+} from "../src/lib/dnsRegistry/core";
+import {
+  migrateOwnerToRegistry,
+  referencesForEntry,
+  validateDnsRefs
+} from "../src/lib/dnsRegistry/sync";
+import { DnsRegistryModel } from "../src/models/dnsRegistry";
+import { handleDnsRegistryRequest } from "../src/api/account/dns_registry";
+import {
+  allowResolverCandidates,
+  resolveAllowWithFailover,
+  setDomainDecisionAllowResolverForTests
+} from "../src/pipeline/decision";
+import { setDomainDecisionProbeForTests } from "../src/lib/domainDecisions/probe";
+import { observeDnsPacket } from "../src/lib/domainDecisions/observe";
+import { buildDNSQuery, buildResponse, buildResponseMulti } from "../src/utils/dns";
+import type { Env, ExecutionContext, ProfileSettings, ResolutionResult, User } from "../src/types";
+
+const TEACHER = "https://dns.nextdns.io/aaa111";
+const TEACHER2 = "https://dns.nextdns.io/bbb222";
+const ctx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
+
+function createDb() {
+  const sqlite = new DatabaseSync(":memory:");
+  runMigrations(sqlite, path.join(process.cwd(), "migrations"));
+  return { sqlite, db: new NodeD1Database(sqlite) };
+}
+
+function legacySettings(): ProfileSettings {
+  return {
+    upstream: ["https://cloudflare-dns.com/dns-query"],
+    ecs: { enabled: false, use_client_ip: false },
+    log_retention_days: 0,
+    default_policy: "ALLOW",
+    domain_decisions: {
+      enabled: true,
+      classifier_url: TEACHER,
+      learning_enabled: true,
+      unknown_policy: "BLOCK",
+      endpoints: [
+        { id: "primary", name: "Home", url: TEACHER, enabled: true, order: 0, account_group: "acct-a" },
+        { id: "backup", name: "Spare", url: TEACHER2, enabled: false, order: 1, account_group: "acct-a" }
+      ],
+      health: {
+        expected_block_domain: "ads.health.test",
+        expected_allow_domain: "ok.health.test",
+        primary_interval_sec: 900,
+        backup_interval_sec: 3600
+      },
+      quota: { monthly_budget: 300000, auto_failover_on_threshold: true, designated_backup_id: "backup", alert_threshold: 0.8 },
+      telegram: { enabled: true, chat_id: "12345" }
+    }
+  };
+}
+
+async function seedProfile(db: NodeD1Database, profileId: string, ownerId: string, settings: ProfileSettings) {
+  const now = Math.floor(Date.now() / 1000);
+  db.rawDb.prepare(
+    "INSERT OR IGNORE INTO users (id, username, hashed_password, role, created_at) VALUES (?, ?, ?, ?, ?)"
+  ).run(ownerId, ownerId, "hash", "user", now);
+  await db.prepare(
+    "INSERT INTO profiles (id, name, settings, owner_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(profileId, profileId, JSON.stringify(settings), ownerId, now, now).run();
+}
+
+async function profileSettings(db: NodeD1Database, profileId: string): Promise<ProfileSettings> {
+  const row = await db.prepare("SELECT settings FROM profiles WHERE id = ?")
+    .bind(profileId).first<{ settings: string }>();
+  return JSON.parse(row!.settings) as ProfileSettings;
+}
+
+function packet(domain: string, rcode = 0): Uint8Array {
+  const query = buildDNSQuery(domain, "A");
+  if (rcode !== 0) return buildResponseMulti(query, [], rcode);
+  return buildResponse(query, "A", "1.2.3.4", 60, 0);
+}
+
+async function main() {
+  console.log(">>> dns registry tests");
+
+  // Normalization / kinds / masking
+  assert.equal(normalizeDnsUrl("aaa111"), TEACHER);
+  assert.equal(normalizeDnsUrl("https://DNS.NEXTDNS.IO/aaa111/"), TEACHER);
+  assert.equal(normalizeDnsUrl("1.1.1.1"), "tcp://1.1.1.1");
+  assert.equal(normalizeDnsUrl("tls://DNS.Quad9.net/"), "tls://dns.quad9.net");
+  assert.equal(normalizeDnsUrl("not a url"), "");
+  assert.equal(validateDnsUrl("https://127.0.0.1/dns-query").ok, false);
+  assert.equal(defaultDnsName(TEACHER), "NextDNS aaa111");
+  assert.equal(maskedDnsUrl(TEACHER), "dns.nextdns.io/••••a111");
+
+  const { db } = createDb();
+  await seedProfile(db, "p1", "owner-a", legacySettings());
+  await seedProfile(db, "p2", "owner-a", legacySettings());
+  await seedProfile(db, "p3", "owner-b", legacySettings());
+  await db.prepare(
+    "INSERT INTO nextdns_telegram_secrets (profile_id, bot_token, updated_at) VALUES (?, ?, ?)"
+  ).bind("p1", "123456:test-token-value", Math.floor(Date.now() / 1000)).run();
+
+  // Migration dedupes the same URLs across profiles; upstream that matches
+  // a built-in becomes a builtin reference instead of a registry row.
+  const first = await migrateOwnerToRegistry(db, "owner-a");
+  assert.equal(first.profiles, 2);
+  assert.equal(first.entries, 2, "two NextDNS entries, Cloudflare upstream is builtin");
+  const model = new DnsRegistryModel(db);
+  const entries = await model.listByOwner("owner-a");
+  assert.deepEqual(entries.map((e) => e.url).sort(), [TEACHER, TEACHER2].sort());
+  assert.ok(entries.every((e) => e.kind === "nextdns"));
+
+  const s1 = await profileSettings(db, "p1");
+  const refs = readDnsRefs(s1)!;
+  assert.equal(refs.teacher_ids.length, 2);
+  assert.equal(refs.disabled_teacher_ids?.length, 1, "disabled endpoint preserved per profile");
+  assert.deepEqual(refs.allow_resolver_ids, [BUILTIN_GOOGLE_ID, BUILTIN_CLOUDFLARE_ID]);
+  assert.equal(refs.upstream_id, BUILTIN_CLOUDFLARE_ID);
+  // Materialized legacy fields stay in sync for the existing engine.
+  assert.equal(s1.domain_decisions?.classifier_url, TEACHER);
+  assert.equal(s1.domain_decisions?.endpoints?.length, 2);
+  assert.equal(s1.domain_decisions?.endpoints?.[1].enabled, false);
+  assert.deepEqual(s1.allow_resolvers, [
+    "https://dns.google/dns-query",
+    "https://cloudflare-dns.com/dns-query"
+  ]);
+  // Group policy + Telegram lifted to account level, designated backup remapped.
+  const groups = await model.listGroups("owner-a");
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].health_block_domain, "ads.health.test");
+  assert.equal(groups[0].monthly_budget, 300000);
+  assert.ok(refs.teacher_ids.includes(groups[0].designated_backup_id!));
+  const telegram = await model.getTelegram("owner-a");
+  assert.equal(telegram?.enabled, true);
+  assert.equal(telegram?.chat_id, "12345");
+  assert.equal(telegram?.has_token, true);
+
+  // Idempotent re-run: no duplicate entries, references stable.
+  const second = await migrateOwnerToRegistry(db, "owner-a");
+  assert.equal(second.entries, 2);
+  const s1Again = await profileSettings(db, "p1");
+  assert.deepEqual(readDnsRefs(s1Again), refs);
+
+  // Cross-owner isolation: owner-b has nothing until migrated, and cannot
+  // reference owner-a's entries.
+  assert.equal((await model.listByOwner("owner-b")).length, 0);
+  const cross = await validateDnsRefs(db, "owner-b", {
+    teacher_ids: [refs.teacher_ids[0]],
+    allow_resolver_ids: [BUILTIN_GOOGLE_ID]
+  });
+  assert.equal(cross.ok, false);
+
+  // Reference validation rules.
+  const teacherAsAllow = await validateDnsRefs(db, "owner-a", {
+    teacher_ids: [],
+    allow_resolver_ids: [refs.teacher_ids[0]]
+  });
+  assert.deepEqual(teacherAsAllow, { ok: false, error: "allow_resolver_must_not_be_nextdns" });
+  const builtinAsTeacher = await validateDnsRefs(db, "owner-a", {
+    teacher_ids: [BUILTIN_GOOGLE_ID],
+    allow_resolver_ids: [BUILTIN_GOOGLE_ID]
+  });
+  assert.deepEqual(builtinAsTeacher, { ok: false, error: "teacher_must_be_nextdns" });
+
+  // Delete protection via API: referenced entry -> 409 with references.
+  const env = { DB: db } as unknown as Env;
+  const userA = { id: "owner-a", role: "user" } as unknown as User;
+  const teacherId = refs.teacher_ids[0];
+  const references = await referencesForEntry(db, "owner-a", teacherId, TEACHER);
+  assert.equal(references.length, 2);
+  const deleteRes = await handleDnsRegistryRequest(
+    new Request(`https://example.test/api/account/dns-registry/${teacherId}`, { method: "DELETE" }),
+    env, userA, ["api", "account", "dns-registry", teacherId], ctx
+  );
+  assert.equal(deleteRes.status, 409);
+  const deleteBody = await deleteRes.json() as { references: unknown[] };
+  assert.equal(deleteBody.references.length, 2);
+
+  // Add-by-paste: bare NextDNS id, immediate check via probe override.
+  setDomainDecisionProbeForTests(async (url, domain) => {
+    if (domain === "example.com") return observeDnsPacket(packet(domain));
+    return observeDnsPacket(packet(domain, 3));
+  });
+  const addRes = await handleDnsRegistryRequest(
+    new Request("https://example.test/api/account/dns-registry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "ccc333" })
+    }),
+    env, userA, ["api", "account", "dns-registry"], ctx
+  );
+  assert.equal(addRes.status, 201);
+  const addBody = await addRes.json() as { entry: { name: string; kind: string; health_status: string; masked_url: string } };
+  assert.equal(addBody.entry.name, "NextDNS ccc333");
+  assert.equal(addBody.entry.kind, "nextdns");
+  assert.equal(addBody.entry.health_status, "reachable");
+  assert.equal(addBody.entry.masked_url, "dns.nextdns.io/••••c333");
+  // Re-adding the same URL returns the existing entry.
+  const reAddRes = await handleDnsRegistryRequest(
+    new Request("https://example.test/api/account/dns-registry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: "https://dns.nextdns.io/ccc333" })
+    }),
+    env, userA, ["api", "account", "dns-registry"], ctx
+  );
+  assert.equal(reAddRes.status, 200);
+  assert.equal((await model.listByOwner("owner-a")).length, 3);
+  setDomainDecisionProbeForTests(null);
+
+  // Allow-resolver candidates: legacy default + NextDNS filtered out.
+  assert.deepEqual(allowResolverCandidates(legacySettings()), [
+    "https://dns.google/dns-query",
+    "https://cloudflare-dns.com/dns-query"
+  ]);
+  assert.deepEqual(
+    allowResolverCandidates({ ...legacySettings(), allow_resolvers: [TEACHER, "https://dns.google/dns-query"] }),
+    ["https://dns.google/dns-query"]
+  );
+
+  // Allow-resolver failover: transport failure and SERVFAIL switch to
+  // backup; NXDOMAIN does not.
+  const query = { name: "allow.test", type: "A", raw: buildDNSQuery("allow.test", "A") };
+  const context = {
+    profileId: "p1",
+    startTime: Date.now(),
+    env,
+    ctx
+  } as never;
+  const request = new Request("https://example.test/dns-query");
+  const settings: ProfileSettings = {
+    ...legacySettings(),
+    allow_resolvers: ["https://primary.example.test/dns-query", "https://backup.example.test/dns-query"]
+  };
+  const calls: string[] = [];
+  const resultFor = (upstream: string, mode: string): ResolutionResult => ({
+    answer: mode === "fail" ? new Uint8Array() : packet("allow.test", mode === "servfail" ? 2 : mode === "nxdomain" ? 3 : 0),
+    ttl: 60,
+    action: mode === "fail" ? "FAIL" : "PASS",
+    reason: mode,
+    latency: 1,
+    diagnostics: { upstream_url: upstream, method: "POST", status: mode === "fail" ? 0 : 200 }
+  } as ResolutionResult);
+
+  for (const [primaryMode, expectCalls] of [["fail", 2], ["servfail", 2], ["nxdomain", 1], ["ok", 1]] as const) {
+    calls.length = 0;
+    setDomainDecisionAllowResolverForTests(async (_req, _q, _c, resolverSettings, _action, reason) => {
+      const upstream = resolverSettings.upstream[0];
+      calls.push(upstream);
+      const r = resultFor(upstream, upstream.includes("primary") ? primaryMode : "ok");
+      if (r.action === "PASS") r.reason = reason;
+      return r;
+    });
+    const result = await resolveAllowWithFailover(request, query as never, context, settings, () => {});
+    assert.equal(calls.length, expectCalls, `primary ${primaryMode}`);
+    if (expectCalls === 2) {
+      assert.match(result.reason || "", /backup resolver/);
+      assert.equal(result.diagnostics?.upstream_url, "https://backup.example.test/dns-query");
+    }
+  }
+  setDomainDecisionAllowResolverForTests(null);
+
+  console.log("PASS dns registry");
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
