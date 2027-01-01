@@ -55,7 +55,7 @@ export function usePageMeta(options: UsePageMetaOptions = {}): PageMeta {
       moduleName = t("nav.setup");
       description = t("meta.setupDesc", "Configure your devices to use DNS Worker.");
     } else if (path.endsWith("/filter")) {
-      moduleName = t("nav.filter");
+      moduleName = t("filtering.title");
     } else if (path.endsWith("/rules")) {
       moduleName = t("nav.rules");
     } else if (path.endsWith("/settings")) {

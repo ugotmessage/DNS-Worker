@@ -28,6 +28,7 @@ import {
   testResolution,
   getProfileRules,
   getProfileLists,
+  getDomainDecisions,
   getDnsRegistry,
   type DnsRegistryView
 } from "../../services";
@@ -40,6 +41,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [registry, setRegistry] = useState<DnsRegistryView | null>(null);
+  // Counts for the local-rules flow node; null = not loaded / failed,
+  // shown as an em dash rather than a fabricated zero.
+  const [localCounts, setLocalCounts] = useState<{ profileId: string; rules: number | null; lists: number | null; learned: number | null }>({
+    profileId: "",
+    rules: null,
+    lists: null,
+    learned: null
+  });
   const [selectedNode, setSelectedNode] = useState<FlowNodeId>("teacher");
   const { t } = useTranslation();
   const logRetentionOptions = useLogRetentionOptions(
@@ -93,6 +102,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
   useEffect(() => {
     let cancelled = false;
     getDnsRegistry().then((view) => { if (!cancelled) setRegistry(view); }).catch(() => { if (!cancelled) setRegistry(null); });
+    return () => { cancelled = true; };
+  }, [profileId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const patch = (fields: Partial<{ rules: number; lists: number; learned: number }>) => {
+      if (cancelled) return;
+      setLocalCounts((prev) => prev.profileId === profileId
+        ? { ...prev, ...fields }
+        : { profileId, rules: null, lists: null, learned: null, ...fields });
+    };
+    getProfileRules(profileId).then((rules) => patch({ rules: rules.length })).catch(() => {});
+    getProfileLists(profileId)
+      .then((lists) => patch({ lists: lists.filter((list) => Boolean(list.enabled)).length }))
+      .catch(() => {});
+    getDomainDecisions(profileId).then((config) => patch({ learned: config.learned_total })).catch(() => {});
     return () => { cancelled = true; };
   }, [profileId]);
 
@@ -389,6 +414,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
   const logRetentionLabel =
     logRetentionOptions.find((option) => option.value === settings.log_retention_days)?.label ||
     `${settings.log_retention_days} ${t("settings.daysUnit", "Days")}`;
+  const countOrDash = (count: number | null, key: string, fallback: string) =>
+    count === null ? "\u2014" : t(key, fallback, { count });
+  const counts = localCounts.profileId === profileId ? localCounts : { rules: null, lists: null, learned: null };
+  const customRulesCount = countOrDash(counts.rules, "dnsManagement.flowCustomRulesCount", "{{count}} rules");
+  const externalListsCount = countOrDash(counts.lists, "dnsManagement.flowExternalListsCount", "{{count}} enabled");
+  const learnedCount = countOrDash(counts.learned, "dnsManagement.flowLearnedCount", "{{count}} in total");
   const flowNodes: FlowNode[] = [
     {
       id: "query",
@@ -403,7 +434,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
     {
       id: "rules",
       title: t("dnsManagement.flowRules", "Local rules & lists"),
-      summary: `${t("dnsManagement.flowRulesLink", "Open rules and learned verdicts")} · ${t("dnsManagement.flowFilterLink", "Open external filter lists")} · ${t("settings.pauseFilteringTitle", "Pause Filtering")}: ${onOff(pauseActive)}`,
+      summary: `${t("rules.title", "Custom Rules")}: ${customRulesCount} · ${t("filtering.title", "External Lists")}: ${externalListsCount} · ${t("dnsManagement.flowLearnedVerdicts", "Learned verdicts")}: ${learnedCount} · ${t("settings.pauseFilteringTitle", "Pause Filtering")}: ${onOff(pauseActive)}`,
       status: pauseActive ? { text: t("settings.pauseFilteringTitle", "Pause Filtering"), intent: Intent.WARNING } : undefined
     },
     {
@@ -456,16 +487,56 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
             <p className="bp6-text-muted m-0 text-sm">{t("dnsManagement.flowCacheHelp", "The DNS cache is automatic. Local log storage retention is under Other settings because it does not change DNS answers.")}</p>
           </div>
         );
-      case "rules":
+      case "rules": {
+        const sources = [
+          {
+            title: t("rules.title", "Custom Rules"),
+            count: customRulesCount,
+            help: t("dnsManagement.flowCustomRulesHelp", "Block, allow, or redirect rules you wrote yourself. Highest priority; checked first."),
+            to: `/dash/${profileId}/rules`,
+            linkText: t("rules.title", "Custom Rules")
+          },
+          {
+            title: t("filtering.title", "External Lists"),
+            count: externalListsCount,
+            help: t("dnsManagement.flowExternalListsHelp", "Blocklists maintained by others that you subscribe to, such as ad lists. Domains on a list are blocked locally without asking DNS filtering, saving quota."),
+            to: `/dash/${profileId}/filter`,
+            linkText: t("dnsManagement.flowGoExternalLists", "Go to External Lists")
+          },
+          {
+            title: t("dnsManagement.flowLearnedVerdicts", "Learned verdicts"),
+            count: learnedCount,
+            help: t("dnsManagement.flowLearnedHelp", "Domains DNS filtering already judged are remembered locally, so next time the remembered verdict is used without asking again."),
+            to: `/dash/${profileId}/rules`,
+            linkText: t("rules.decision.title", "Domain decision lookup")
+          }
+        ];
         return (
           <div className="grid gap-4">
-            <div className="flex flex-wrap gap-3 text-sm">
-              <Link to={`/dash/${profileId}/rules`}>{t("dnsManagement.flowRulesLink", "Open rules and learned verdicts")}</Link>
-              <Link to={`/dash/${profileId}/filter`}>{t("dnsManagement.flowFilterLink", "Open external filter lists")}</Link>
-            </div>
+            <p className="bp6-text-muted m-0 text-sm">
+              {t("dnsManagement.flowLocalSourcesHelp", "Queries are judged locally in this order first; only domains none of these cover go to DNS filtering.")}
+            </p>
+            <ol className="m-0 grid list-none gap-3 p-0">
+              {sources.map((source, index) => (
+                <li key={source.title} className="flex gap-3">
+                  <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold">
+                    {index + 1}
+                  </span>
+                  <div className="grid gap-1">
+                    <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                      <span className="font-semibold">{source.title}</span>
+                      <span className="bp6-text-muted">{source.count}</span>
+                      <Link to={source.to}>{source.linkText}</Link>
+                    </div>
+                    <p className="bp6-text-muted m-0 text-sm">{source.help}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
             <PauseFilteringCard settings={settings} setSettings={handleSettingsChange} />
           </div>
         );
+      }
       case "teacher":
         return <TeacherRefsPanel settings={settings} setSettings={handleSettingsChange} registry={registry} />;
       case "block":

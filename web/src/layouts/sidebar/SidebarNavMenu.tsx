@@ -14,7 +14,6 @@ import {
   Download,
   MonitorSmartphone,
   LayoutGrid,
-  ListFilter,
   Settings,
   User as UserIcon,
   LogOut,
@@ -111,7 +110,6 @@ export const SidebarNavMenu: React.FC<SidebarNavMenuProps> = ({
     { id: "stats", label: t("nav.stats"), icon: <BarChart3 size={18} /> },
     { id: "logs", label: t("nav.logs"), icon: <Clock size={18} /> },
     { id: "rules", label: t("nav.rules"), icon: <Edit3 size={18} /> },
-    { id: "filter", label: t("nav.filter"), icon: <ListFilter size={18} /> },
     { id: "settings", label: t("nav.settings"), icon: <Settings size={18} /> },
   ];
 

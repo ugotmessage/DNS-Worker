@@ -142,7 +142,7 @@ const panelSources: Record<string, string> = {
 };
 const summaryFields: Record<string, string[]> = {
   query: ["dnsManagement.profileName"],
-  rules: ["dnsManagement.flowRulesLink", "dnsManagement.flowFilterLink", "settings.pauseFilteringTitle"],
+  rules: ["rules.title", "filtering.title", "dnsManagement.flowLearnedVerdicts", "settings.pauseFilteringTitle"],
   teacher: ["dnsManagement.teacherOrder", "dnsManagement.teacherEnabled", "dnsManagement.learning"],
   allow: ["dnsManagement.primaryResolver", "dnsManagement.backupResolver", "dnsManagement.generalUpstream"],
   response: ["settings.sendEcs", "settings.enableEch", "settings.ttlOverrideTitle"],
@@ -162,6 +162,39 @@ for (const [node, keys] of Object.entries(summaryFields)) {
 assert.ok(panelSources.block.includes('"dnsManagement.unknownPolicy"'));
 assert.ok(!panelSources.teacher.includes("unknownPolicy"), "teacher panel must not keep the moved control");
 assert.equal(settingsIndex.split("${unknownLabel}").length - 1, 1, "only the block summary mentions the moved control");
+// Local-rules node explains all three sources in priority order, with
+// counts; link text is the destination page title verbatim (Park
+// 2027-01-01: external lists were invisible in the flow).
+assert.ok(!settingsIndex.includes("flowRulesLink") && !settingsIndex.includes("flowFilterLink"),
+  "old open-link summary fields are gone");
+for (const key of [
+  "dnsManagement.flowLocalSourcesHelp", "dnsManagement.flowCustomRulesHelp",
+  "dnsManagement.flowExternalListsHelp", "dnsManagement.flowLearnedHelp",
+  "dnsManagement.flowCustomRulesCount", "dnsManagement.flowExternalListsCount",
+  "dnsManagement.flowLearnedCount"
+]) {
+  assert.ok(settingsIndex.includes(`"${key}"`), `rules panel uses ${key}`);
+  for (const { name, data } of locales) {
+    assert.ok(lookup(data, key), `${name} missing ${key}`);
+  }
+}
+assert.ok(settingsIndex.includes('linkText: t("dnsManagement.flowGoExternalLists"'),
+  "external lists panel has the go-to entry");
+for (const { name, data } of locales) {
+  assert.ok(lookup(data, "dnsManagement.flowGoExternalLists"), `${name} missing go-to external lists label`);
+}
+// External lists live only behind the flow panel: no sidebar entry
+// (route stays), on desktop or mobile (same menu component).
+const sidebarMenu = read("../src/layouts/sidebar/SidebarNavMenu.tsx");
+assert.ok(!sidebarMenu.includes('"nav.filter"') && !sidebarMenu.includes('id: "filter"'),
+  "sidebar must not list external lists; the flow panel is the only entry");
+assert.ok(settingsIndex.includes('linkText: t("rules.title"'),
+  "custom rules link text is the destination page title");
+assert.ok(settingsIndex.includes('linkText: t("rules.decision.title"'),
+  "learned verdicts link text is the destination card title");
+assert.ok(lookup(locales[1].data, "dnsManagement.flowExternalListsHelp")!.includes("不用問 DNS 過濾"),
+  "zh-TW external lists help explains local blocking saves filtering quota");
+assert.ok(settingsIndex.includes("learned_total"), "learned count uses the real total, not a list length");
 console.log("PASS flow naming consistency");
 
 // --- Generic DNS-filtering terminology + split status (Park 2027-01-01) ---
