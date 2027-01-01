@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { Callout, Intent, Button, Spinner } from "@blueprintjs/core";
 import { Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -36,6 +37,26 @@ export const RulesView: React.FC<RulesViewProps> = ({
     toasterRef,
     t,
   });
+  const location = useLocation();
+
+  // The settings flow links straight to a section of this page
+  // (#domain-decision / #custom-rules); scroll it into view on arrival.
+  // The decision card loads async and can shift the custom-rules section,
+  // so scroll again shortly after.
+  useEffect(() => {
+    if (location.hash !== "#domain-decision" && location.hash !== "#custom-rules") return;
+    const scrollToSection = () =>
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    const rafId = window.requestAnimationFrame(scrollToSection);
+    const timerId = window.setTimeout(scrollToSection, 400);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [location.hash, manager.loading]);
 
   return (
     <div className={clsx("md:px-8 w-full min-w-0 mx-auto", PAGE_CONTAINER_STANDARD, isMobile ? "p-1" : "px-8")}>
@@ -81,8 +102,11 @@ export const RulesView: React.FC<RulesViewProps> = ({
         </p>
       </Callout>
 
-      <DomainDecisionCard profileId={profileId} />
+      <div id="domain-decision" className="scroll-mt-24">
+        <DomainDecisionCard profileId={profileId} />
+      </div>
 
+      <div id="custom-rules" className="scroll-mt-24">
       <AddRuleCard
         newRule={manager.newRule}
         setNewRule={manager.setNewRule}
@@ -129,6 +153,8 @@ export const RulesView: React.FC<RulesViewProps> = ({
           />
         </div>
       )}
+
+      </div>
 
       <EditRuleDialog
         editRule={manager.editRule}

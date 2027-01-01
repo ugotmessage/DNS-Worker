@@ -183,11 +183,26 @@ assert.ok(settingsIndex.includes('linkText: t("dnsManagement.flowGoExternalLists
 for (const { name, data } of locales) {
   assert.ok(lookup(data, "dnsManagement.flowGoExternalLists"), `${name} missing go-to external lists label`);
 }
-// External lists live only behind the flow panel: no sidebar entry
-// (route stays), on desktop or mobile (same menu component).
+// External lists and rules live only behind the flow panel: no sidebar
+// entries (routes stay), on desktop or mobile (same menu component).
 const sidebarMenu = read("../src/layouts/sidebar/SidebarNavMenu.tsx");
 assert.ok(!sidebarMenu.includes('"nav.filter"') && !sidebarMenu.includes('id: "filter"'),
   "sidebar must not list external lists; the flow panel is the only entry");
+assert.ok(!sidebarMenu.includes('"nav.rules"') && !sidebarMenu.includes('id: "rules"'),
+  "sidebar must not list rules; the flow panel is the only entry");
+const pageMeta = read("../src/hooks/usePageMeta.ts");
+assert.ok(pageMeta.includes('t("rules.title")') && !pageMeta.includes('"nav.rules"'),
+  "rules page title comes from the destination page title, not the removed nav label");
+// Flow links land on the matching section of the rules page.
+assert.ok(settingsIndex.includes("/rules#custom-rules"),
+  "custom rules link anchors to the custom-rules section");
+assert.ok(settingsIndex.includes("/rules#domain-decision"),
+  "learned verdicts link anchors to the domain-decision card");
+const rulesView = read("../src/views/RulesView/index.tsx");
+assert.ok(rulesView.includes('id="custom-rules"') && rulesView.includes('id="domain-decision"'),
+  "rules page exposes both anchor sections");
+assert.ok(rulesView.includes("location.hash") && rulesView.includes("scrollIntoView"),
+  "rules page scrolls the anchored section into view");
 assert.ok(settingsIndex.includes('linkText: t("rules.title"'),
   "custom rules link text is the destination page title");
 assert.ok(settingsIndex.includes('linkText: t("rules.decision.title"'),

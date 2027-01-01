@@ -57,7 +57,7 @@ export function usePageMeta(options: UsePageMetaOptions = {}): PageMeta {
     } else if (path.endsWith("/filter")) {
       moduleName = t("filtering.title");
     } else if (path.endsWith("/rules")) {
-      moduleName = t("nav.rules");
+      moduleName = t("rules.title");
     } else if (path.endsWith("/settings")) {
       moduleName = t("nav.settings");
     } else if (path.endsWith("/stats")) {

@@ -8,7 +8,6 @@ import {
   type OverlayToaster,
 } from "@blueprintjs/core";
 import {
-  Edit3,
   BarChart3,
   Clock,
   Download,
@@ -109,7 +108,6 @@ export const SidebarNavMenu: React.FC<SidebarNavMenuProps> = ({
   const profileMenuItems: Array<{ id: string; label: string; icon: React.JSX.Element }> = [
     { id: "stats", label: t("nav.stats"), icon: <BarChart3 size={18} /> },
     { id: "logs", label: t("nav.logs"), icon: <Clock size={18} /> },
-    { id: "rules", label: t("nav.rules"), icon: <Edit3 size={18} /> },
     { id: "settings", label: t("nav.settings"), icon: <Settings size={18} /> },
   ];
 

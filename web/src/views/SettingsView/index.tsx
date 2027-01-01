@@ -493,7 +493,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
             title: t("rules.title", "Custom Rules"),
             count: customRulesCount,
             help: t("dnsManagement.flowCustomRulesHelp", "Block, allow, or redirect rules you wrote yourself. Highest priority; checked first."),
-            to: `/dash/${profileId}/rules`,
+            to: `/dash/${profileId}/rules#custom-rules`,
             linkText: t("rules.title", "Custom Rules")
           },
           {
@@ -507,7 +507,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
             title: t("dnsManagement.flowLearnedVerdicts", "Learned verdicts"),
             count: learnedCount,
             help: t("dnsManagement.flowLearnedHelp", "Domains DNS filtering already judged are remembered locally, so next time the remembered verdict is used without asking again."),
-            to: `/dash/${profileId}/rules`,
+            to: `/dash/${profileId}/rules#domain-decision`,
             linkText: t("rules.decision.title", "Domain decision lookup")
           }
         ];
