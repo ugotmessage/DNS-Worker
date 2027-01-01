@@ -175,7 +175,7 @@ export function createProfilesWebMcpTools(deps: ProfilesToolDeps): AppToolDefini
           maximum: 3650,
           description: "Server log retention days (0–3650).",
         },
-        skip_log_on_pass: { type: "boolean", description: "Skip recording allowed (PASS) queries." },
+        skip_log_on_pass: { type: "boolean", description: "Ignored. Pass queries are recorded so the log matches statistics." },
         upstream: {
           type: "array",
           minItems: 1,

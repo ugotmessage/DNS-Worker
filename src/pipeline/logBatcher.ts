@@ -112,6 +112,7 @@ const redactSensitiveLogFields = (target: ResolutionLog, redactedDomain: string)
   target.dest_isp = null;
   target.ecs = undefined;
   target.upstream = undefined;
+  target.nextdns_url = undefined;
   target.reason = undefined;
 };
 
@@ -143,6 +144,7 @@ async function sealSingleLogEntry(
       dest_isp: log.dest_isp,
       ecs: log.ecs,
       upstream: log.upstream,
+      nextdns_url: log.nextdns_url,
       reason: log.reason,
     };
 
@@ -172,6 +174,7 @@ async function sealSingleLogEntry(
     sensitiveData.dest_isp = null;
     sensitiveData.ecs = undefined;
     sensitiveData.upstream = undefined;
+    sensitiveData.nextdns_url = undefined;
     sensitiveData.reason = undefined;
   } catch (encErr) {
     console.error(`[LogBatcher] Encryption failed for profile ${log.profile_id}:`, encErr);
@@ -416,12 +419,7 @@ export function enqueueLog(
     return;
   }
 
-  // 2. Skip logging for PASS queries when skip_log_on_pass is enabled
-  const action = (log.action || "PASS").toUpperCase();
-  if (settings?.skip_log_on_pass && action === "PASS") {
-    redactSensitiveLogFields(log, "");
-    return;
-  }
+  // Pass queries stay in the log so the log matches statistics, including skip_log_on_pass profiles.
 
   // 3. Fast memory circuit-breaker check
   if (memoryCircuitBreakerUntil > Date.now()) {

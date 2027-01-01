@@ -1,5 +1,5 @@
 import { D1Database } from "@cloudflare/workers-types";
-import { ProfileSettings, Rule } from "../../types";
+import { Context, ProfileSettings, Rule } from "../../types";
 import { DNSFilter } from "../filtering";
 import { DomainDecisionModel, StoredVerdict } from "../../models/domainDecision";
 import { GOOGLE_DOH_RESOLVER_URL } from "./constants";
@@ -9,6 +9,8 @@ import { normalizeDecisionHostname } from "./normalize";
 import { DnsObservation } from "./observe";
 import { noteClassifierCall, probeDnsEndpoint } from "./probe";
 import { readDomainDecisionSettings } from "./settings";
+import { isNextDnsUrl, type NextDnsQuotaScope } from "../nextdnsQuota";
+import { markAskedNextDns } from "../decisionStats";
 
 export type ResolutionPath =
   | "feature_disabled"
@@ -52,18 +54,21 @@ export function resetDomainDecisionInflightForTests(): void {
 
 async function classifyDomain(
   classifierUrl: string,
-  domain: string
+  domain: string,
+  quota?: NextDnsQuotaScope,
+  context?: Context
 ): Promise<ClassificationResult> {
+  if (isNextDnsUrl(classifierUrl)) markAskedNextDns(context, classifierUrl);
   const key = `${classifierUrl}\0${domain}`;
   const existing = inflightClassifications.get(key);
   if (existing) return existing;
 
   const pending = (async () => {
     noteClassifierCall();
-    const classifierA = await probeDnsEndpoint(classifierUrl, domain, "A");
+    const classifierA = await probeDnsEndpoint(classifierUrl, domain, "A", quota, context);
     let classifierObs: DnsObservation = classifierA;
     if (classifierA.ok && classifierA.rcode === 0 && classifierA.answers.every((a) => a.type !== "A" && a.type !== "AAAA")) {
-      const classifierAaaa = await probeDnsEndpoint(classifierUrl, domain, "AAAA");
+      const classifierAaaa = await probeDnsEndpoint(classifierUrl, domain, "AAAA", quota, context);
       if (classifierAaaa.ok) classifierObs = classifierAaaa.answers.length ? classifierAaaa : classifierA;
     }
 
@@ -75,10 +80,10 @@ async function classifyDomain(
 
     let ordinary: DnsObservation | null = null;
     if (needsOrdinary) {
-      const ordinaryA = await probeDnsEndpoint(GOOGLE_DOH_RESOLVER_URL, domain, "A");
+      const ordinaryA = await probeDnsEndpoint(GOOGLE_DOH_RESOLVER_URL, domain, "A", undefined, context);
       ordinary = ordinaryA;
       if (ordinaryA.ok && ordinaryA.rcode === 0 && !ordinaryA.answers.some((a) => a.type === "A" || a.type === "AAAA")) {
-        ordinary = await probeDnsEndpoint(GOOGLE_DOH_RESOLVER_URL, domain, "AAAA");
+        ordinary = await probeDnsEndpoint(GOOGLE_DOH_RESOLVER_URL, domain, "AAAA", undefined, context);
       }
     }
 
@@ -134,7 +139,10 @@ export async function previewDomainDecision(opts: {
   if (opts.probeClassifier !== false && feature.classifier_url) {
     observed_status = "available";
     try {
-      observed = await classifyDomain(feature.classifier_url, normalized.hostname);
+      observed = await classifyDomain(feature.classifier_url, normalized.hostname, {
+        db: opts.db,
+        profileId: opts.profileId
+      });
       if (observed.verdict === "UNKNOWN" && observed.comparison === "unavailable") {
         observed_status = "unavailable";
       }
@@ -206,6 +214,7 @@ export async function resolveLiveDomainDecision(opts: {
   profileId: string;
   settings: ProfileSettings;
   domain: string;
+  context?: Context;
 }): Promise<LiveDecision | null> {
   const feature = readDomainDecisionSettings(opts.settings);
   if (!feature.enabled) return null;
@@ -245,7 +254,10 @@ export async function resolveLiveDomainDecision(opts: {
 
   let classified: ClassificationResult;
   try {
-    classified = await classifyDomain(feature.classifier_url, normalized.hostname);
+    classified = await classifyDomain(feature.classifier_url, normalized.hostname, {
+      db: opts.db,
+      profileId: opts.profileId
+    }, opts.context);
   } catch {
     classified = { verdict: "UNKNOWN", reliability: "none", comparison: "unavailable" };
   }

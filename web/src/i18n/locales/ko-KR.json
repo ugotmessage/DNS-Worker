@@ -786,7 +786,7 @@
     "retentionDuration": "보존 기간",
     "retentionDesc": "로그는 자동으로 삭제됩니다. ",
     "skipLogOnPass": "허용된 쿼리 기록하지 않기",
-    "skipLogOnPassDesc": "활성화하면 정상적으로 허용된 쿼리는 기록되지 않으며, 차단, 리다이렉트 또는 실패한 쿼리만 저장됩니다.",
+    "skipLogOnPassDesc": "Allowed queries are also written to the log, with whether this query asked NextDNS or was handled locally, so the log matches the statistics.",
     "ecsTitle": "EDNS Client Subnet (ECS)",
     "ecsUpstreamHint": "상류 서버로 전송되는 ECS 서브넷",
     "sendEcs": "ECS 제공",

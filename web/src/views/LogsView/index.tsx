@@ -30,6 +30,8 @@ export const LogsView: React.FC<LogsViewProps> = ({ profileId, onQuickAction, to
     setCustomRange,
     statusFilter,
     setStatusFilter,
+    sourceFilter,
+    setSourceFilter,
     accessPointIdFilter,
     setAccessPointIdFilter,
     accessPoints,
@@ -100,6 +102,8 @@ export const LogsView: React.FC<LogsViewProps> = ({ profileId, onQuickAction, to
         setRealtimeRefresh={setRealtimeRefresh}
         statusFilter={statusFilter}
         setStatusFilter={setStatusFilter}
+        sourceFilter={sourceFilter}
+        setSourceFilter={setSourceFilter}
         accessPointIdFilter={accessPointIdFilter}
         setAccessPointIdFilter={setAccessPointIdFilter}
         accessPoints={accessPoints}

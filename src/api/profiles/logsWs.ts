@@ -9,6 +9,7 @@ import { SessionModel } from '../../models/session';
 import { ProfileModel } from '../../models/profile';
 import { RBAC } from '../../lib/rbac';
 import { normalizeLogBatchKemCt } from '../../lib/crypto/e2ee/base64';
+import { normalizeLogHandling } from '../../lib/decisionStats';
 
 export type LogWsClientMessage =
   | {
@@ -192,7 +193,7 @@ export async function handleProfileLogsWs(
       // Step 2: Since new logs are confirmed, fetch details with access point name
       const { results } = await env.DB.prepare(`
         SELECT l.id, l.timestamp, l.client_ip, l.domain, l.action, l.record_type, l.protocol,
-               l.upstream_protocol, l.latency, l.answer, l.geo_country, l.reason, l.access_point_id, 
+               l.upstream_protocol, l.decision_source, l.nextdns_url, l.latency, l.answer, l.geo_country, l.reason, l.access_point_id, 
                l.dest_country_code, l.dest_country, l.dest_isp, l.encrypt_version, 
                l.kem_key_id, l.encrypted_payload, k.kem_ct, ap.name as access_point_name 
         FROM logs l 
@@ -206,15 +207,15 @@ export async function handleProfileLogsWs(
         .all<ResolutionLog>();
 
       if (results && results.length > 0) {
-        normalizeLogBatchKemCt(results);
-        const newest = results[0];
+        const normalized = normalizeLogBatchKemCt(results).map((log) => normalizeLogHandling(log));
+        const newest = normalized[0];
         lastTimestamp = newest.timestamp;
         lastId = Number(newest.id);
 
         if (!isClosed) {
           const payload: LogWsServerMessage = {
             type: 'NEW_LOGS',
-            logs: results,
+            logs: normalized,
             latestTimestamp: lastTimestamp,
             latestId: lastId,
           };
@@ -263,7 +264,7 @@ export async function handleProfileLogsWs(
           const limit = Math.max(1, Math.min(Number(msg.limit) || 100, 100));
           const { results } = await env.DB.prepare(`
             SELECT l.id, l.timestamp, l.client_ip, l.domain, l.action, l.record_type, l.protocol,
-                   l.upstream_protocol, l.latency, l.answer, l.geo_country, l.reason, l.access_point_id, 
+                   l.upstream_protocol, l.decision_source, l.nextdns_url, l.latency, l.answer, l.geo_country, l.reason, l.access_point_id, 
                    l.dest_country_code, l.dest_country, l.dest_isp, l.encrypt_version, 
                    l.kem_key_id, l.encrypted_payload, k.kem_ct, ap.name as access_point_name 
             FROM logs l 
@@ -279,7 +280,7 @@ export async function handleProfileLogsWs(
           if (!isClosed) {
             const payload: LogWsServerMessage = {
               type: 'SYNC_DATA',
-              logs: normalizeLogBatchKemCt(results || []),
+              logs: normalizeLogBatchKemCt(results || []).map((log) => normalizeLogHandling(log)),
               hasMore: (results?.length || 0) >= limit,
             };
             serverWs.send(JSON.stringify(payload));

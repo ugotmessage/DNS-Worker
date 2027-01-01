@@ -2,6 +2,7 @@ import { D1Database } from "@cloudflare/workers-types";
 import { LogAggregationModel } from "../aggregation";
 import { DomainCountResult } from "./types";
 import { computeRollupWindow, buildRollupUnionParts, hasActiveE2eeKey } from "./rollupWindow";
+import { allowedLogSql, blockedLogSql } from "../../../lib/upstreamRefusal";
 
 /**
  * Handles top allowed and top blocked domain analytics.
@@ -59,7 +60,7 @@ export class LogDomainAnalytics {
     const rollupSubKeyFilter =
       mode === "PASS" ? "sub_key = 'PASS'" : "sub_key IN ('BLOCK', 'REDIRECT')";
     const logActionFilter =
-      mode === "PASS" ? "action = 'PASS'" : "action IN ('BLOCK', 'REDIRECT')";
+      mode === "PASS" ? allowedLogSql() : blockedLogSql();
 
     const queryRawDomains = async (fromTs: number, toTs: number): Promise<DomainCountResult[]> => {
       let queryStr = `SELECT domain, COUNT(*) as count FROM logs WHERE profile_id = ? AND timestamp >= ? AND timestamp <= ? AND domain IS NOT NULL AND domain != '' AND domain != '[Encrypted]' AND ${logActionFilter}`;
@@ -87,9 +88,14 @@ export class LogDomainAnalytics {
     ]);
     const window = computeRollupWindow(since, until, latestRollupHour);
 
-    if (!window.useRollups) {
-      if (isE2eeActive) return [];
+    // Historical upstream refusals were stored as PASS with a sinkhole answer.
+    // Domain rollups still key those rows as PASS, so plaintext rankings read raw logs.
+    if (!isE2eeActive) {
       return queryRawDomains(since, until);
+    }
+
+    if (!window.useRollups) {
+      return [];
     }
 
     const union = buildRollupUnionParts(

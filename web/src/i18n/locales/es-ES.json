@@ -786,7 +786,7 @@
     "retentionDuration": "Periodo de retención",
     "retentionDesc": "Los registros se eliminan automáticamente. ",
     "skipLogOnPass": "No registrar consultas permitidas",
-    "skipLogOnPassDesc": "Cuando está activado, no se registran las consultas permitidas. Solo se guardan las consultas bloqueadas, redirigidas o fallidas.",
+    "skipLogOnPassDesc": "Allowed queries are also written to the log, with whether this query asked NextDNS or was handled locally, so the log matches the statistics.",
     "ecsTitle": "EDNS Client Subnet (ECS)",
     "ecsUpstreamHint": "No todos los servidores DNS admiten ECS. En resolvers recursivos como ControlD, ECS solo afecta el enrutamiento interno y no se reenvía al servidor autoritativo.",
     "sendEcs": "Enviar ECS",

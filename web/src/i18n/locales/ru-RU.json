@@ -786,7 +786,7 @@
     "retentionDuration": "Срок хранения",
     "retentionDesc": "Журналы удаляются автоматически. ",
     "skipLogOnPass": "Не записывать разрешенные запросы",
-    "skipLogOnPassDesc": "Если включено, обычные разрешенные запросы не записываются в журнал. Сохраняются только заблокированные, перенаправленные или неудачные запросы.",
+    "skipLogOnPassDesc": "Allowed queries are also written to the log, with whether this query asked NextDNS or was handled locally, so the log matches the statistics.",
     "ecsTitle": "EDNS Client Subnet (ECS)",
     "ecsUpstreamHint": "ECS-подсеть, отправляемая на upstream-сервер",
     "sendEcs": "Использовать ECS",

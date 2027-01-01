@@ -8,6 +8,8 @@ import {
   setCachedDnsEntry
 } from "../cache";
 import { enqueueLog, getProfileLogPublicKey } from "../logBatcher";
+import { wireAnswerIsUpstreamRefusal } from "../../lib/upstreamRefusal";
+import { logHandlingFields } from "../../lib/decisionStats";
 import { UpstreamHttpError, ParsedDNSAnswerRecord } from "./types";
 
 /**
@@ -44,6 +46,12 @@ export function recordSuccessAndCache(
   const clientIp = request.headers.get("CF-Connecting-IP") || "127.0.0.1";
   const receivedAt = Date.now();
   const resolutionLatency = receivedAt - context.startTime;
+  // The DNS answer stays unchanged. Stats record an upstream sinkhole as a refusal.
+  const refusedByUpstream = wireAnswerIsUpstreamRefusal(answer);
+  const loggedAction = refusedByUpstream ? "BLOCK" : action;
+  const loggedReason = refusedByUpstream
+    ? (effectiveReason && effectiveReason !== "Memory Cache" ? effectiveReason : "Upstream Block")
+    : effectiveReason;
   // Capture request bytes before the handler's finally block zeroizes query.raw.
   const cacheVariant = cacheResult ? buildDnsQueryVariantKey(request, query.raw) : "";
   const generation = getDnsCacheGeneration();
@@ -116,8 +124,8 @@ export function recordSuccessAndCache(
             domain: query.name,
             record_type: query.type,
             protocol: context.protocol ?? null,
-            action,
-            reason: effectiveReason,
+            action: loggedAction,
+            reason: loggedReason,
             answer: parsedAnswers.map((a) => a.data).join(", "),
             dest_geoip: destGeoJson,
             dest_country_code: destCountryCode,
@@ -125,6 +133,7 @@ export function recordSuccessAndCache(
             dest_isp: destIsp,
             upstream: rawUpstreamUrl,
             upstream_protocol: upstreamProtocol ?? null,
+            ...logHandlingFields(context),
             latency,
             ecs
           },
@@ -225,6 +234,7 @@ export function recordFailure(
             dest_isp: null,
             upstream: rawUpstreamUrl,
             upstream_protocol: upstreamProtocol ?? null,
+            ...logHandlingFields(context),
             latency: Date.now() - context.startTime,
             ecs
           },

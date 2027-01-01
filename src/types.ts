@@ -389,6 +389,8 @@ export interface ResolutionLog {
   ecs?: string;
   upstream?: string;
   upstream_protocol?: DnsRequestProtocol | string | null;
+  decision_source?: "nextdns" | "local" | string | null;
+  nextdns_url?: string | null;
   encrypt_version?: number; // 0: unencrypted, 1: pure P-256 legacy, 2: P256-MLKEM768 legacy, 3: ML-KEM-1024 CNSA 2.0
   kem_key_id?: string | null;
   kem_ct?: string | null;
@@ -432,6 +434,12 @@ export interface Context {
   ctx: ExecutionContext;
   /** True when profile lookup fell back to emergency fail-open mode due to DB unavailability. */
   isEmergencyFallback?: boolean;
+  /** True when this client query contacted NextDNS. */
+  askedNextDns?: boolean;
+  /** Normalized NextDNS URL visited by this client query. */
+  askedNextDnsUrl?: string;
+  /** True after the handling split for this query has been recorded. */
+  decisionStatRecorded?: boolean;
 }
 
 export interface AccessPoint {

@@ -99,6 +99,27 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
             value={formatDateTime(new Date(selectedLog.timestamp * 1000))}
           />
           <DetailItem
+            label={t("logs.detailHandling")}
+            value={
+              (detailedLog?.decision_source || selectedLog.decision_source) === "nextdns"
+                ? t("analytics.askedNextDns")
+                : (detailedLog?.decision_source || selectedLog.decision_source) === "local"
+                  ? t("analytics.handledLocally")
+                  : t("logs.handlingUnknown")
+            }
+          />
+          <DetailItem
+            label={t("logs.detailNextDnsUrl")}
+            value={(() => {
+              const nextDnsUrl = detailedLog?.nextdns_url || selectedLog.nextdns_url;
+              if (nextDnsUrl) return <span className="break-all">{nextDnsUrl}</span>;
+              if ((detailedLog?.decision_source || selectedLog.decision_source) === "nextdns" && isEncryptedLocked) {
+                return t("logs.encryptedRecord", "[加密记录]");
+              }
+              return "-";
+            })()}
+          />
+          <DetailItem
             label={t("logs.detailStatus")}
             value={
               <Tag

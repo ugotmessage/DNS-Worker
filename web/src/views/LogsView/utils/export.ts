@@ -27,6 +27,8 @@ export function generateCSV(logsData: any[]): string {
     "protocol",
     "action",
     "reason",
+    "decision_source",
+    "nextdns_url",
     "answer",
     "dest_geoip",
     "ecs",

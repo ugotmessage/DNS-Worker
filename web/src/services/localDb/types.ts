@@ -39,6 +39,7 @@ export interface LocalQueryLogsParams {
   profileId: string;
   search?: string;
   action?: string;
+  source?: string;
   accessPointId?: string;
   destCountry?: string;
   isp?: string;

@@ -16,6 +16,7 @@ import { pipelineConfig } from "./config";
 import { pipelineResolver } from "./resolver";
 import { pipelineFilter } from "./filter";
 import { applyDomainDecisions } from "./decision";
+import { recordDecisionEvent } from "../lib/decisionStats";
 
 function nowHighResMs(): number {
   return typeof performance !== "undefined" && typeof performance.now === "function"
@@ -109,6 +110,7 @@ export const pipeline = {
     };
 
     const finalize = (result: ResolutionResult): ResolutionResult => {
+      recordDecisionEvent(context, result);
       const elapsedMs = Math.max(0, nowHighResMs() - procStart);
       if (mark < procStart + elapsedMs) {
         // Capture any trailing synchronous work cleanly without losing it from the sum

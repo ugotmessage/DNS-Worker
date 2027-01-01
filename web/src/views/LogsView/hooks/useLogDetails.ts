@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import type { LogEntry } from "../types";
 import { getProfileLogDetails } from "../../../services";
 import { e2ee } from "../../../services/e2ee";
+import { normalizeWebLogHandling } from "../utils/logHandling";
 
 /**
  * Hook to fetch and manage detailed metadata for a selected log entry.
@@ -31,14 +32,14 @@ export function useLogDetails(
           if (controller.signal.aborted) return;
           try {
             const rawEncryptVersion = data?.encrypt_version ?? selectedLog.encrypt_version;
-            const decrypted = await e2ee.decryptLogEntry(profileId, data);
+            const decrypted = normalizeWebLogHandling(await e2ee.decryptLogEntry(profileId, data));
             setDetailedLog((prev) => ({
               ...(prev || selectedLog),
               ...decrypted,
               encrypt_version: rawEncryptVersion ?? decrypted.encrypt_version,
             }));
           } catch {
-            setDetailedLog((prev) => ({ ...(prev || selectedLog), ...data }));
+            setDetailedLog((prev) => ({ ...(prev || selectedLog), ...normalizeWebLogHandling(data) }));
           }
         })
         .catch((err: any) => {

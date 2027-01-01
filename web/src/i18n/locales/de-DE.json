@@ -786,7 +786,7 @@
     "retentionDuration": "Aufbewahrungsdauer",
     "retentionDesc": "Protokolle werden automatisch bereinigt. ",
     "skipLogOnPass": "Erlaubte Abfragen nicht protokollieren",
-    "skipLogOnPassDesc": "Wenn aktiviert, werden normal erlaubte Abfragen nicht protokolliert. Nur blockierte, umgeleitete oder fehlgeschlagene Abfragen werden gespeichert.",
+    "skipLogOnPassDesc": "Allowed queries are also written to the log, with whether this query asked NextDNS or was handled locally, so the log matches the statistics.",
     "ecsTitle": "EDNS Client Subnet (ECS)",
     "ecsUpstreamHint": "Nicht alle vorgelagerten DNS-Server unterstützen ECS. Bei rekursiven Resolvern wie ControlD beeinflusst ECS nur das interne Routing und wird nicht an den autoritativen Server weitergegeben.",
     "sendEcs": "ECS mitsenden",

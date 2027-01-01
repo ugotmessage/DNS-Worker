@@ -52,6 +52,15 @@ export interface ISPCountResult {
 /**
  * Comprehensive dashboard analytics dataset assembled from all sub-queries.
  */
+export interface NextDnsQuotaResult {
+  tracked: boolean;
+  month: string;
+  used: number;
+  limit: number;
+  remaining: number;
+  guard_active: boolean;
+}
+
 export interface DashboardAnalyticsResult {
   summary: ActionCountResult[];
   trend: TimeSeriesTrendPoint[];
@@ -59,4 +68,22 @@ export interface DashboardAnalyticsResult {
   top_blocked: DomainCountResult[];
   clients: ClientCountResult[];
   destinations: DestinationCountResult[];
+  nextdns_quota?: NextDnsQuotaResult;
+  nextdns_urls?: {
+    month: string;
+    limit: number;
+    recorded_since: number | null;
+    urls: {
+      upstream_url: string;
+      range_visits: number;
+      month_visits: number;
+      limit: number;
+      remaining: number;
+    }[];
+  };
+  decision_breakdown?: {
+    nextdns: { pass: number; block: number; redirect: number; fail: number };
+    local: { pass: number; block: number; redirect: number; fail: number };
+    recorded_since: number | null;
+  };
 }

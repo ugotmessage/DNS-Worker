@@ -5,12 +5,14 @@ import type { LogEntry, TimeRange } from "../types";
 import { generateCSV, downloadCSV, buildExportFilename } from "../utils/export";
 import { calculateTimeBoundaries } from "./logData/timeBoundaries";
 import { localDb, e2ee } from "../../../services";
+import { normalizeWebLogBatch } from "../utils/logHandling";
 
 interface LogExportParams {
   profileId: string;
   range: TimeRange;
   customRange: { start: string; end: string };
   statusFilter: string | null;
+  sourceFilter: string | null;
   accessPointIdFilter: string | null;
   destCountryFilter: string | null;
   ispFilter: string | null;
@@ -23,6 +25,7 @@ export function useLogExport({
   range,
   customRange,
   statusFilter,
+  sourceFilter,
   accessPointIdFilter,
   destCountryFilter,
   ispFilter,
@@ -45,6 +48,7 @@ export function useLogExport({
         params.set("end", String(endTs));
       }
       if (statusFilter) params.set("status", statusFilter);
+      if (sourceFilter) params.set("source", sourceFilter);
       if (accessPointIdFilter) params.set("access_point_id", accessPointIdFilter);
       if (destCountryFilter) params.set("dest_country", destCountryFilter);
       if (ispFilter) params.set("isp", ispFilter);
@@ -61,6 +65,7 @@ export function useLogExport({
             profileId,
             search: searchQuery.trim() || undefined,
             action: statusFilter || undefined,
+            source: sourceFilter || undefined,
             accessPointId: accessPointIdFilter || undefined,
             destCountry: destCountryFilter || undefined,
             isp: ispFilter || undefined,
@@ -70,7 +75,7 @@ export function useLogExport({
           });
 
           if (localResult && Array.isArray(localResult.rows) && localResult.rows.length > 0) {
-            logsData = localResult.rows;
+            logsData = normalizeWebLogBatch(localResult.rows);
           }
         }
       } catch (localErr) {
@@ -83,7 +88,7 @@ export function useLogExport({
         const { exportProfileLogs } = await import("../../../services");
         const serverLogs = await exportProfileLogs(profileId, params.toString());
         if (serverLogs && Array.isArray(serverLogs)) {
-          logsData = serverLogs;
+          logsData = normalizeWebLogBatch(serverLogs);
         }
       }
 
@@ -109,7 +114,7 @@ export function useLogExport({
           }
         }
 
-        logsData = await e2ee.decryptLogsBatch(profileId, logsData);
+        logsData = normalizeWebLogBatch(await e2ee.decryptLogsBatch(profileId, logsData));
 
         const stillEncrypted = logsData.some(
           (l) => (l.encrypt_version ?? (l.encrypted_payload ? 1 : 0)) > 0 || l.domain === "[Encrypted]"

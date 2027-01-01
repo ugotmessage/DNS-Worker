@@ -50,6 +50,8 @@ const LOCAL_DB_SCHEMA_SQL = `
     ecs TEXT,
     upstream TEXT,
     upstream_protocol TEXT,
+    decision_source TEXT,
+    nextdns_url TEXT,
     latency INTEGER,
     access_point_id TEXT,
     access_point_name TEXT,
@@ -97,12 +99,14 @@ const MEM_PLAIN_SCHEMA_SQL = `
     dest_isp TEXT,
     ecs TEXT,
     upstream TEXT,
+    nextdns_url TEXT,
     reason TEXT,
     has_ciphertext INTEGER NOT NULL DEFAULT 1,
     action TEXT NOT NULL DEFAULT 'PASS',
     record_type TEXT NOT NULL DEFAULT 'A',
     protocol TEXT,
     upstream_protocol TEXT,
+    decision_source TEXT,
     access_point_id TEXT,
     access_point_name TEXT,
     latency INTEGER,
@@ -154,6 +158,10 @@ function applyLocalSchema(database: SqliteDatabase): void {
     'ALTER TABLE local_logs ADD COLUMN access_point_name TEXT;',
     'ALTER TABLE local_logs ADD COLUMN protocol TEXT;',
     'ALTER TABLE local_logs ADD COLUMN upstream_protocol TEXT;',
+    'ALTER TABLE local_logs ADD COLUMN decision_source TEXT;',
+    'ALTER TABLE local_logs ADD COLUMN nextdns_url TEXT;',
+    'ALTER TABLE mem_plain.decrypted_logs ADD COLUMN decision_source TEXT;',
+    'ALTER TABLE mem_plain.decrypted_logs ADD COLUMN nextdns_url TEXT;',
     'ALTER TABLE local_logs ADD COLUMN encrypt_version INTEGER DEFAULT 0;',
     'ALTER TABLE local_logs ADD COLUMN kem_key_id TEXT;',
     'ALTER TABLE local_logs ADD COLUMN kem_ct TEXT;',
@@ -165,6 +173,18 @@ function applyLocalSchema(database: SqliteDatabase): void {
     } catch {
       // Ignored if column already exists or legacy table shape differs
     }
+  }
+
+  // One-time refresh so cached rows pick up handling source, NextDNS URL, and sinkhole actions.
+  try {
+    const marker = database.selectObject(
+      "SELECT value FROM local_settings WHERE key = 'log_handling_v1';"
+    ) as { value?: string } | undefined;
+    if (!marker?.value) {
+      database.exec("DELETE FROM local_logs; DELETE FROM sync_watermarks; INSERT OR REPLACE INTO local_settings (key, value) VALUES ('log_handling_v1', '1');");
+    }
+  } catch (e) {
+    console.warn('[SQLite Worker] Log handling cache refresh skipped:', e);
   }
 
   // Clean up stale logs with empty client_ip from prior bug to trigger a fresh sync

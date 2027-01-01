@@ -5,11 +5,13 @@
 
 import type { LogEntry } from "../../../types";
 import { localDb } from "../../../../../services";
+import { normalizeWebLogBatch } from "../../../utils/logHandling";
 
 export interface LocalDbQueryParams {
   profileId: string;
   searchQuery: string;
   statusFilter: string | null;
+  sourceFilter: string | null;
   accessPointIdFilter: string | null;
   destCountryFilter: string | null;
   ispFilter: string | null;
@@ -47,6 +49,7 @@ export async function queryInitialLocalLogs(
     profileId,
     searchQuery,
     statusFilter,
+    sourceFilter,
     accessPointIdFilter,
     destCountryFilter,
     ispFilter,
@@ -59,6 +62,7 @@ export async function queryInitialLocalLogs(
     profileId,
     search: searchQuery || undefined,
     action: statusFilter || undefined,
+    source: sourceFilter || undefined,
     accessPointId: accessPointIdFilter || undefined,
     destCountry: destCountryFilter || undefined,
     isp: ispFilter || undefined,
@@ -73,7 +77,7 @@ export async function queryInitialLocalLogs(
 
   if (localResult.rows.length > 0 && onImmediateLocalHit) {
     onImmediateLocalHit({
-      rows: localResult.rows,
+      rows: normalizeWebLogBatch(localResult.rows),
       hasMore: localResult.rows.length >= limit,
       stats: localResult.stats
     });
@@ -98,6 +102,7 @@ export async function queryInitialLocalLogs(
         profileId,
         search: searchQuery || undefined,
         action: statusFilter || undefined,
+        source: sourceFilter || undefined,
         accessPointId: accessPointIdFilter || undefined,
         destCountry: destCountryFilter || undefined,
         isp: ispFilter || undefined,
@@ -127,7 +132,7 @@ export async function queryInitialLocalLogs(
     return {
       success: true,
       result: {
-        rows: localResult.rows,
+        rows: normalizeWebLogBatch(localResult.rows),
         hasMore: localResult.rows.length >= limit,
         stats: localResult.stats
       }
@@ -154,6 +159,7 @@ export async function queryMoreLocalLogs(
     profileId,
     searchQuery,
     statusFilter,
+    sourceFilter,
     accessPointIdFilter,
     destCountryFilter,
     ispFilter,
@@ -166,6 +172,7 @@ export async function queryMoreLocalLogs(
     profileId,
     search: searchQuery || undefined,
     action: statusFilter || undefined,
+    source: sourceFilter || undefined,
     accessPointId: accessPointIdFilter || undefined,
     destCountry: destCountryFilter || undefined,
     isp: ispFilter || undefined,
@@ -182,7 +189,7 @@ export async function queryMoreLocalLogs(
     return {
       success: true,
       result: {
-        rows: localResult.rows,
+        rows: normalizeWebLogBatch(localResult.rows),
         hasMore: localResult.rows.length >= limit
       }
     };
@@ -204,6 +211,7 @@ export async function queryMoreLocalLogs(
           profileId,
           search: searchQuery || undefined,
           action: statusFilter || undefined,
+          source: sourceFilter || undefined,
           accessPointId: accessPointIdFilter || undefined,
           destCountry: destCountryFilter || undefined,
           isp: ispFilter || undefined,
@@ -218,7 +226,7 @@ export async function queryMoreLocalLogs(
         return {
           success: true,
           result: {
-            rows: moreLocal.rows,
+            rows: normalizeWebLogBatch(moreLocal.rows),
             hasMore: moreLocal.rows.length >= limit && backfilled.length >= limit
           }
         };
@@ -227,7 +235,7 @@ export async function queryMoreLocalLogs(
       return {
         success: true,
         result: {
-          rows: localResult.rows,
+          rows: normalizeWebLogBatch(localResult.rows),
           hasMore: false
         }
       };
@@ -238,7 +246,7 @@ export async function queryMoreLocalLogs(
       return {
         success: true,
         result: {
-          rows: localResult.rows,
+          rows: normalizeWebLogBatch(localResult.rows),
           hasMore: false
         }
       };
@@ -248,7 +256,7 @@ export async function queryMoreLocalLogs(
   return {
     success: true,
     result: {
-      rows: localResult.rows,
+      rows: normalizeWebLogBatch(localResult.rows),
       hasMore: false
     }
   };

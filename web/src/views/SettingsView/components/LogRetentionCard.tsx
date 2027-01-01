@@ -1,5 +1,5 @@
 import React from "react";
-import { Card, Elevation, H5, FormGroup, HTMLSelect, Switch } from "@blueprintjs/core";
+import { Card, Elevation, H5, FormGroup, HTMLSelect } from "@blueprintjs/core";
 import { Clock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ProfileSettings } from "../types";
@@ -53,21 +53,10 @@ export const LogRetentionCard: React.FC<LogRetentionCardProps> = ({ settings, se
         </p>
 
         <div className="pt-3 border-t border-gray-100 dark:border-gray-800/80">
-          <Switch
-            label={t("settings.skipLogOnPass", "不记录放行记录")}
-            checked={!isLoggingDisabled && !!settings.skip_log_on_pass}
-            disabled={isLoggingDisabled}
-            onChange={(e) =>
-              setSettings({
-                ...settings,
-                skip_log_on_pass: e.currentTarget.checked,
-              })
-            }
-          />
-          <p className="text-xs opacity-60 mt-1">
+          <p className="text-xs opacity-60">
             {t(
               "settings.skipLogOnPassDesc",
-              "启用后不记录正常放行的 DNS 查询，仅记录被拦截、重定向或解析失败的记录。可大幅减少存储占用与写操作。"
+              "放行查詢也會寫進日誌，並標示這次是問 NextDNS 還是自己處理，讓日誌和統計看到同一批結果。"
             )}
           </p>
         </div>

@@ -16,6 +16,8 @@ import { handleBlockOrRedirect } from "./block";
 import { recordSuccessAndCache, recordFailure } from "./observability";
 import { getDefaultUpstreamUrl } from "../../constants/presets";
 import { zeroizeBuffer } from "../../utils/memory";
+import { isNextDnsUrl, recordNextDnsQuery } from "../../lib/nextdnsQuota";
+import { markAskedNextDns } from "../../lib/decisionStats";
 
 export * from "./types";
 export * from "./transport";
@@ -84,6 +86,10 @@ export const pipelineResolver = {
       const transportRes = await fetchFromUpstream(endpoint, queryRaw, () => {
         fetchStarted = true;
         track?.("upstream_prepare");
+        if (isNextDnsUrl(rawUpstreamUrl)) {
+          markAskedNextDns(context, rawUpstreamUrl);
+          context.ctx.waitUntil(recordNextDnsQuery(context.env.DB, context.profileId, rawUpstreamUrl));
+        }
       }, isForcePqcEnabled(context.env));
       track?.("upstream_fetch");
 

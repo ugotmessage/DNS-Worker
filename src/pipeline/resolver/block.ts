@@ -8,6 +8,7 @@ import {
 } from "../../utils/dns";
 import { resolveClientGeoCountry } from "../../utils/geoip";
 import { enqueueLog } from "../logBatcher";
+import { logHandlingFields } from "../../lib/decisionStats";
 import { resolveTtlOverride } from "./types";
 
 /**
@@ -159,6 +160,7 @@ export async function handleBlockOrRedirect(
             action,
             reason,
             answer: displayAnswer,
+            ...logHandlingFields(context),
             latency
           },
           settings,

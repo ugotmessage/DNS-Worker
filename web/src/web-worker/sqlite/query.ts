@@ -26,6 +26,7 @@ export function handleQueryLogs(params: WorkerQueryLogsParams): WorkerQueryResul
     profileId,
     search,
     action,
+    source,
     accessPointId,
     destCountry,
     isp,
@@ -64,6 +65,11 @@ export function handleQueryLogs(params: WorkerQueryLogsParams): WorkerQueryResul
   if (action && action !== 'ALL') {
     conditions.push(`${actionCol} = ?`);
     binds.push(action);
+  }
+  if (source === 'local') {
+    conditions.push(`(${src.col('decision_source')} = 'local' OR ((${src.col('decision_source')} IS NULL OR ${src.col('decision_source')} = '') AND ${reasonCol} = 'Memory Cache'))`);
+  } else if (source === 'nextdns') {
+    conditions.push(`(${src.col('decision_source')} = 'nextdns' OR ((${src.col('decision_source')} IS NULL OR ${src.col('decision_source')} = '') AND ${reasonCol} = 'Upstream Block'))`);
   }
   if (accessPointId) {
     conditions.push(`${src.col('access_point_id')} = ?`);

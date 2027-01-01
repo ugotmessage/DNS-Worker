@@ -7,6 +7,7 @@ import type { LogEntry } from "../types";
 import { getFlagEmoji } from "../../../utils/getFlagEmoji";
 import { DomainIcon } from "../../../components/DomainIcon";
 import { RequestProtocolBadge } from "./RequestProtocolBadge";
+import { HandlingBadge } from "./HandlingBadge";
 import {
   formatCountryTitle,
   isEncryptedLogLocked,
@@ -136,6 +137,13 @@ export const LogsTable: React.FC<LogsTableProps> = ({
       headerClassName: "w-20",
       cellClassName: "text-center",
       render: (log: LogEntry): React.ReactNode => <code className="text-[10px]">{log.record_type}</code>,
+    },
+    {
+      key: "handling",
+      header: t("logs.tableHandling"),
+      headerClassName: "w-28",
+      cellClassName: "text-center",
+      render: (log: LogEntry): React.ReactNode => <HandlingBadge log={log} />,
     },
     {
       key: "status",

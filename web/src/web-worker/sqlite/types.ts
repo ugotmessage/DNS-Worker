@@ -35,6 +35,7 @@ export interface WorkerQueryLogsParams {
   profileId: string;
   search?: string;
   action?: string;
+  source?: string;
   accessPointId?: string;
   destCountry?: string;
   isp?: string;

@@ -1,5 +1,6 @@
 import { ProfileSettings } from "../../types";
 import { isSafeUrl } from "../../utils/validator";
+import { normalizeNextDnsUrl } from "../nextdnsQuota";
 import {
   DEFAULT_UNKNOWN_POLICY,
   DOMAIN_DECISION_UNKNOWN_POLICIES,
@@ -14,11 +15,24 @@ export interface DomainDecisionSettings {
   unknown_policy: DomainDecisionUnknownPolicy;
 }
 
+function defaultNextDnsClassifier(settings: ProfileSettings | null | undefined): string {
+  const upstream = Array.isArray(settings?.upstream) ? settings.upstream[0] : "";
+  const normalized = normalizeNextDnsUrl(upstream);
+  if (!normalized) return "";
+  const checked = validateClassifierUrl(normalized);
+  return checked.ok ? checked.url : "";
+}
+
 export function readDomainDecisionSettings(settings: ProfileSettings | null | undefined): DomainDecisionSettings {
   const raw = settings?.domain_decisions;
-  const enabled = Boolean(raw?.enabled);
-  const classifier_url = typeof raw?.classifier_url === "string" ? raw.classifier_url.trim() : "";
-  const learning_enabled = Boolean(raw?.learning_enabled) && enabled && Boolean(classifier_url);
+  const defaultClassifier = defaultNextDnsClassifier(settings);
+  // A NextDNS upstream turns the decision layer on unless the profile explicitly disables it.
+  const enabled = raw?.enabled === undefined ? Boolean(defaultClassifier) : Boolean(raw.enabled);
+  const configuredClassifier = typeof raw?.classifier_url === "string" ? raw.classifier_url.trim() : "";
+  const classifier_url = configuredClassifier || (enabled ? defaultClassifier : "");
+  const learning_enabled = raw?.learning_enabled === undefined
+    ? enabled && Boolean(classifier_url)
+    : Boolean(raw.learning_enabled) && enabled && Boolean(classifier_url);
   const unknown_policy = DOMAIN_DECISION_UNKNOWN_POLICIES.includes(raw?.unknown_policy as DomainDecisionUnknownPolicy)
     ? (raw!.unknown_policy as DomainDecisionUnknownPolicy)
     : DEFAULT_UNKNOWN_POLICY;

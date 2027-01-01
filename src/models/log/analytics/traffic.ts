@@ -3,6 +3,7 @@ import { LogAggregationModel } from "../aggregation";
 import { ActionCountResult, TimeSeriesTrendPoint } from "./types";
 import { computeRollupWindow, buildRollupUnionParts } from "./rollupWindow";
 import { escapeLikePattern } from "../../../utils/sql";
+import { effectiveLogActionSql, upstreamRefusalSql } from "../../../lib/upstreamRefusal";
 
 /**
  * Handles action volume summaries and time-series trend analytics.
@@ -43,7 +44,7 @@ export class LogTrafficAnalytics {
     // Only fall back to raw logs when filters cannot be served by hourly_rollups (`action`, `access_point_id`).
     if (exact || search || destCountry || isp || !this.aggregation) {
       let queryStr =
-        "SELECT action, COUNT(*) as count FROM logs WHERE profile_id = ? AND timestamp >= ? AND timestamp <= ?";
+        `SELECT ${effectiveLogActionSql()} as action, COUNT(*) as count FROM logs WHERE profile_id = ? AND timestamp >= ? AND timestamp <= ?`;
       const params: (string | number)[] = [profileId, since, until];
       if (search) {
         queryStr += " AND domain LIKE ? ESCAPE '\\'";
@@ -54,7 +55,7 @@ export class LogTrafficAnalytics {
         params.push(accessPointId);
       }
       if (status) {
-        queryStr += " AND action = ?";
+        queryStr += ` AND ${effectiveLogActionSql()} = ?`;
         params.push(status);
       }
       if (destCountry) {
@@ -73,7 +74,7 @@ export class LogTrafficAnalytics {
         END) = ?`;
         params.push(isp);
       }
-      queryStr += " GROUP BY action";
+      queryStr += ` GROUP BY ${effectiveLogActionSql()}`;
       const { results } = await this.db
         .prepare(queryStr)
         .bind(...params)
@@ -86,17 +87,17 @@ export class LogTrafficAnalytics {
 
     if (!window.useRollups) {
       let queryStr =
-        "SELECT action, COUNT(*) as count FROM logs WHERE profile_id = ? AND timestamp >= ? AND timestamp <= ?";
+        `SELECT ${effectiveLogActionSql()} as action, COUNT(*) as count FROM logs WHERE profile_id = ? AND timestamp >= ? AND timestamp <= ?`;
       const params: (string | number)[] = [profileId, since, until];
       if (accessPointId) {
         queryStr += " AND access_point_id = ?";
         params.push(accessPointId);
       }
       if (status) {
-        queryStr += " AND action = ?";
+        queryStr += ` AND ${effectiveLogActionSql()} = ?`;
         params.push(status);
       }
-      queryStr += " GROUP BY action";
+      queryStr += ` GROUP BY ${effectiveLogActionSql()}`;
       const { results } = await this.db
         .prepare(queryStr)
         .bind(...params)
@@ -132,11 +133,11 @@ export class LogTrafficAnalytics {
           params.push(accessPointId);
         }
         if (status) {
-          where += " AND action = ?";
+          where += ` AND ${effectiveLogActionSql()} = ?`;
           params.push(status);
         }
         return {
-          sql: `SELECT action, COUNT(*) as count FROM logs WHERE ${where} GROUP BY action`,
+          sql: `SELECT ${effectiveLogActionSql()} as action, COUNT(*) as count FROM logs WHERE ${where} GROUP BY ${effectiveLogActionSql()}`,
           params
         };
       }
@@ -147,7 +148,29 @@ export class LogTrafficAnalytics {
       .bind(...union.params)
       .all<ActionCountResult>();
 
-    return results;
+    const refusalCount = await this.countHistoricalUpstreamRefusals(
+      profileId,
+      window.rollupStart,
+      window.rollupEnd,
+      accessPointId
+    );
+    return reclassifyHistoricalRefusals(results, refusalCount, status);
+  }
+
+  private async countHistoricalUpstreamRefusals(
+    profileId: string,
+    fromTs: number,
+    toTsExclusive: number,
+    accessPointId?: string
+  ): Promise<number> {
+    let queryStr = `SELECT COUNT(*) as count FROM logs WHERE profile_id = ? AND timestamp >= ? AND timestamp < ? AND action = 'PASS' AND ${upstreamRefusalSql()}`;
+    const params: (string | number)[] = [profileId, fromTs, toTsExclusive];
+    if (accessPointId) {
+      queryStr += " AND access_point_id = ?";
+      params.push(accessPointId);
+    }
+    const row = await this.db.prepare(queryStr).bind(...params).first<{ count: number }>();
+    return Number(row?.count || 0);
   }
 
   /**
@@ -182,13 +205,13 @@ export class LogTrafficAnalytics {
       ]);
       const safeInterval = SAFE_INTERVALS.has(interval.trim()) ? interval.trim() : "(timestamp/3600)*3600";
 
-      let queryStr = `SELECT ${safeInterval} as timestamp, action, COUNT(*) as count FROM logs WHERE profile_id = ? AND timestamp >= ? AND timestamp <= ?`;
+      let queryStr = `SELECT ${safeInterval} as timestamp, ${effectiveLogActionSql()} as action, COUNT(*) as count FROM logs WHERE profile_id = ? AND timestamp >= ? AND timestamp <= ?`;
       const params: (string | number)[] = [profileId, since, until];
       if (accessPointId) {
         queryStr += " AND access_point_id = ?";
         params.push(accessPointId);
       }
-      queryStr += ` GROUP BY ${safeInterval}, action ORDER BY timestamp ASC`;
+      queryStr += ` GROUP BY ${safeInterval}, ${effectiveLogActionSql()} ORDER BY timestamp ASC`;
       const { results } = await this.db
         .prepare(queryStr)
         .bind(...params)
@@ -202,13 +225,13 @@ export class LogTrafficAnalytics {
     const logsInterval = isDaily ? "(timestamp / 86400) * 86400" : "(timestamp / 3600) * 3600";
 
     if (!window.useRollups) {
-      let queryStr = `SELECT ${logsInterval} as timestamp, action, COUNT(*) as count FROM logs WHERE profile_id = ? AND timestamp >= ? AND timestamp <= ?`;
+      let queryStr = `SELECT ${logsInterval} as timestamp, ${effectiveLogActionSql()} as action, COUNT(*) as count FROM logs WHERE profile_id = ? AND timestamp >= ? AND timestamp <= ?`;
       const params: (string | number)[] = [profileId, since, until];
       if (accessPointId) {
         queryStr += " AND access_point_id = ?";
         params.push(accessPointId);
       }
-      queryStr += ` GROUP BY ${logsInterval}, action ORDER BY timestamp ASC`;
+      queryStr += ` GROUP BY ${logsInterval}, ${effectiveLogActionSql()} ORDER BY timestamp ASC`;
       const { results } = await this.db
         .prepare(queryStr)
         .bind(...params)
@@ -240,7 +263,7 @@ export class LogTrafficAnalytics {
           params.push(accessPointId);
         }
         return {
-          sql: `SELECT ${logsInterval} as timestamp, action, COUNT(*) as count FROM logs WHERE ${where} GROUP BY ${logsInterval}, action`,
+          sql: `SELECT ${logsInterval} as timestamp, ${effectiveLogActionSql()} as action, COUNT(*) as count FROM logs WHERE ${where} GROUP BY ${logsInterval}, ${effectiveLogActionSql()}`,
           params
         };
       }
@@ -251,6 +274,59 @@ export class LogTrafficAnalytics {
       .bind(...union.params)
       .all<TimeSeriesTrendPoint>();
 
-    return results;
+    return this.reclassifyTrendRefusals(
+      results,
+      profileId,
+      window.rollupStart,
+      window.rollupEnd,
+      logsInterval,
+      accessPointId
+    );
   }
+
+  private async reclassifyTrendRefusals(
+    rows: TimeSeriesTrendPoint[],
+    profileId: string,
+    fromTs: number,
+    toTsExclusive: number,
+    logsInterval: string,
+    accessPointId?: string
+  ): Promise<TimeSeriesTrendPoint[]> {
+    let queryStr = `SELECT ${logsInterval} as timestamp, COUNT(*) as count FROM logs WHERE profile_id = ? AND timestamp >= ? AND timestamp < ? AND action = 'PASS' AND ${upstreamRefusalSql()}`;
+    const params: (string | number)[] = [profileId, fromTs, toTsExclusive];
+    if (accessPointId) {
+      queryStr += " AND access_point_id = ?";
+      params.push(accessPointId);
+    }
+    queryStr += ` GROUP BY ${logsInterval}`;
+    const { results } = await this.db.prepare(queryStr).bind(...params).all<{ timestamp: number; count: number }>();
+    if (!results.length) return rows;
+
+    const next = rows.map((row) => ({ ...row, count: Number(row.count) || 0 }));
+    for (const refusal of results) {
+      const count = Number(refusal.count) || 0;
+      if (count <= 0) continue;
+      const pass = next.find((row) => row.timestamp === refusal.timestamp && row.action === "PASS");
+      if (pass) pass.count = Math.max(0, pass.count - count);
+      const blocked = next.find((row) => row.timestamp === refusal.timestamp && row.action === "BLOCK");
+      if (blocked) blocked.count += count;
+      else next.push({ timestamp: refusal.timestamp, action: "BLOCK", count });
+    }
+    return next.filter((row) => row.count > 0).sort((a, b) => a.timestamp - b.timestamp);
+  }
+}
+
+function reclassifyHistoricalRefusals(
+  rows: ActionCountResult[],
+  refusalCount: number,
+  status?: string
+): ActionCountResult[] {
+  if (refusalCount <= 0) return rows;
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(row.action, Number(row.count) || 0);
+  counts.set("PASS", Math.max(0, (counts.get("PASS") || 0) - refusalCount));
+  counts.set("BLOCK", (counts.get("BLOCK") || 0) + refusalCount);
+  return [...counts.entries()]
+    .filter(([action, count]) => count > 0 && (!status || action === status))
+    .map(([action, count]) => ({ action, count }));
 }

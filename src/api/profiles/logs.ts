@@ -10,6 +10,8 @@ import {
 } from "../../lib/demoConfig";
 import { ensureDemoLogsForWindow } from "../../lib/demoMode";
 import { resolveLogRetentionLimits } from "../../constants/presets";
+import { nextDnsUrlFromSettings, readNextDnsQuota, readNextDnsUrlStats } from "../../lib/nextdnsQuota";
+import { readDecisionBreakdown } from "../../lib/decisionStats";
 
 /**
  * Handle logs and analytics requests to /api/profiles/:id/logs and /api/profiles/:id/analytics
@@ -67,6 +69,7 @@ export async function handleProfileLogsAndAnalyticsRequest(
     const range = urlParams.get('range') || '1h';
     const before = urlParams.get('before');
     const status = urlParams.get('status');
+    const source = urlParams.get('source');
     const search = urlParams.get('search');
     const accessPointId = urlParams.get('access_point_id');
     const destCountry = urlParams.get('dest_country');
@@ -117,6 +120,7 @@ export async function handleProfileLogsAndAnalyticsRequest(
           since,
           until,
           status: status || undefined,
+          source: source || undefined,
           search: search || undefined,
           access_point_id: accessPointId || undefined,
           dest_country: destCountry || undefined,
@@ -164,6 +168,7 @@ export async function handleProfileLogsAndAnalyticsRequest(
       since,
       until,
       status: status || undefined,
+      source: source || undefined,
       search: search || undefined,
       before: before ? parseInt(before) : undefined,
       limit,
@@ -324,23 +329,31 @@ export async function handleProfileLogsAndAnalyticsRequest(
     const cache = (caches as any).default;
     const cacheKey = `analytics:${profileId}:${since}:${until}:${interval}:${accessPointId || 'all'}`;
     const cached = await cacheUtils.get<any>(cache, cacheKey);
-    if (cached) {
-      return new Response(JSON.stringify(cached), {
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Cache': 'HIT',
-          'Cache-Control': 'private, no-cache'
-        }
-      });
+    let analytics = cached;
+    let cacheState = 'HIT';
+    if (!analytics) {
+      analytics = await logModel.getAnalytics(profileId, since, until, interval, accessPointId);
+      await cacheUtils.set(cache, cacheKey, analytics, 60);
+      cacheState = 'MISS';
     }
 
-    const analytics = await logModel.getAnalytics(profileId, since, until, interval, accessPointId);
-    await cacheUtils.set(cache, cacheKey, analytics, 60);
+    let settings: ProfileSettings | null = null;
+    try {
+      settings = JSON.parse(profile.settings) as ProfileSettings;
+    } catch {
+      settings = null;
+    }
+    const payload = {
+      ...analytics,
+      nextdns_quota: await readNextDnsQuota(env.DB, profileId, nextDnsUrlFromSettings(settings)),
+      nextdns_urls: await readNextDnsUrlStats(env.DB, profileId, since, until, nextDnsUrlFromSettings(settings)),
+      decision_breakdown: await readDecisionBreakdown(env.DB, profileId, since, until, accessPointId)
+    };
 
-    return new Response(JSON.stringify(analytics), {
+    return new Response(JSON.stringify(payload), {
       headers: {
         'Content-Type': 'application/json',
-        'X-Cache': 'MISS',
+        'X-Cache': cacheState,
         'Cache-Control': 'private, no-cache'
       }
     });

@@ -13,7 +13,9 @@ This document describes the opt-in per-profile domain decision layer. It does no
 4. Learned or override `ALLOW` is resolved with Google DoH `https://dns.google/dns-query` through the existing safe transport.
 5. The existing DNS wire cache still keys by profile, query, and TTL. Override, reset, learning writes that change live policy, and classifier URL changes clear that profile cache immediately. Token checks remain per request on the public DoH path.
 
-The feature is absent/disabled by default, so existing profiles keep previous behavior until configured.
+If `domain_decisions` is absent and the profile upstream is a NextDNS HTTPS endpoint, the decision layer and learning turn on, and that upstream is the classifier. An explicit `enabled: false` keeps the previous behavior. Profiles whose upstream is not NextDNS stay off until configured.
+
+NextDNS queries for the current config are counted per profile and calendar month in Asia/Taipei. The free-plan limit used by the guard is 300,000. Learned and manual verdicts continue after the limit. New NextDNS classifications pause, and undecided names follow the unknown policy.
 
 ## Data model
 

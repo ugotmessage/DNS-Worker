@@ -190,6 +190,7 @@ export class DecryptEngine {
           dest_isp: destIsp,
           ecs: data.ecs ?? log.ecs,
           upstream: data.upstream ?? log.upstream,
+          nextdns_url: data.nextdns_url ?? log.nextdns_url,
           reason: data.reason ?? log.reason,
           encrypt_version: 0,
         };
@@ -277,6 +278,7 @@ export class DecryptEngine {
           dest_isp: destIsp,
           ecs: data.ecs ?? log.ecs,
           upstream: data.upstream ?? log.upstream,
+          nextdns_url: data.nextdns_url ?? log.nextdns_url,
           reason: data.reason ?? log.reason,
           encrypt_version: 0,
         };

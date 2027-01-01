@@ -5,6 +5,7 @@
 
 import type { LogEntry, TimeRange } from "../../../types";
 import { getProfileLogs, getProfileAnalytics, e2ee } from "../../../../../services";
+import { normalizeWebLogBatch } from "../../../utils/logHandling";
 
 export interface ServerStrategyParams {
   profileId: string;
@@ -15,6 +16,7 @@ export interface ServerStrategyParams {
   limit: number;
   isInitial: boolean;
   statusFilter: string | null;
+  sourceFilter: string | null;
   accessPointIdFilter: string | null;
   destCountryFilter: string | null;
   ispFilter: string | null;
@@ -43,6 +45,7 @@ export async function fetchServerLogs(params: ServerStrategyParams): Promise<Ser
     limit,
     isInitial,
     statusFilter,
+    sourceFilter,
     accessPointIdFilter,
     destCountryFilter,
     ispFilter,
@@ -58,6 +61,7 @@ export async function fetchServerLogs(params: ServerStrategyParams): Promise<Ser
     urlParams.set("end", String(until));
   }
   if (statusFilter) urlParams.set("status", statusFilter);
+  if (sourceFilter) urlParams.set("source", sourceFilter);
   if (accessPointIdFilter) urlParams.set("access_point_id", accessPointIdFilter);
   if (destCountryFilter) urlParams.set("dest_country", destCountryFilter);
   if (ispFilter) urlParams.set("isp", ispFilter);
@@ -85,9 +89,9 @@ export async function fetchServerLogs(params: ServerStrategyParams): Promise<Ser
 
   const [logsData, statsData] = await Promise.all([fetchLogsPromise, fetchStatsPromise]);
 
-  let logs = logsData || [];
+  let logs = normalizeWebLogBatch(logsData || []);
   if (logs.length > 0 && e2ee.isProfileUnlocked(profileId)) {
-    logs = await e2ee.decryptLogsBatch(profileId, logs);
+    logs = normalizeWebLogBatch(await e2ee.decryptLogsBatch(profileId, logs));
   }
 
   let stats: { total: number; pass: number; block: number; redirect: number } | null = null;

@@ -10,6 +10,7 @@ import { calculateTimeBoundaries } from "./timeBoundaries";
 import { prefetchDomainIcons } from "./utils/prefetchIcons";
 import { fetchServerLogs } from "./strategies/serverStrategy";
 import { queryInitialLocalLogs, queryMoreLocalLogs } from "./strategies/localDbStrategy";
+import { normalizeWebLogBatch } from "../../utils/logHandling";
 
 export const PAGE_SIZE = 50;
 export const PAGE_SIZE_IN_REALTIME = 25;
@@ -19,6 +20,7 @@ export interface UseLogsFetcherParams {
   range: TimeRange;
   customRange: { start: string; end: string };
   statusFilter: string | null;
+  sourceFilter: string | null;
   accessPointIdFilter: string | null;
   destCountryFilter: string | null;
   ispFilter: string | null;
@@ -56,6 +58,7 @@ export function useLogsFetcher({
   range: _range,
   customRange,
   statusFilter,
+  sourceFilter,
   accessPointIdFilter,
   destCountryFilter,
   ispFilter,
@@ -116,6 +119,7 @@ export function useLogsFetcher({
           profileId,
           searchQuery,
           statusFilter,
+          sourceFilter,
           accessPointIdFilter,
           destCountryFilter,
           ispFilter,
@@ -140,6 +144,7 @@ export function useLogsFetcher({
           }
           if (searchQuery) statsParams.set("search", searchQuery);
           if (statusFilter) statsParams.set("status", statusFilter);
+          if (sourceFilter) statsParams.set("source", sourceFilter);
           if (accessPointIdFilter) statsParams.set("access_point_id", accessPointIdFilter);
           if (destCountryFilter) statsParams.set("dest_country", destCountryFilter);
           if (ispFilter) statsParams.set("isp", ispFilter);
@@ -251,6 +256,7 @@ export function useLogsFetcher({
           limit,
           isInitial,
           statusFilter,
+          sourceFilter,
           accessPointIdFilter,
           destCountryFilter,
           ispFilter,
@@ -304,6 +310,7 @@ export function useLogsFetcher({
       customRange,
       searchQuery,
       statusFilter,
+      sourceFilter,
       accessPointIdFilter,
       destCountryFilter,
       ispFilter
@@ -321,6 +328,7 @@ export function useLogsFetcher({
             profileId,
             search: searchQuery || undefined,
             action: statusFilter || undefined,
+            source: sourceFilter || undefined,
             accessPointId: accessPointIdFilter || undefined,
             destCountry: destCountryFilter || undefined,
             isp: ispFilter || undefined,
@@ -331,13 +339,13 @@ export function useLogsFetcher({
             offset: 0
           });
           if (localResult.rows.length > 0) {
-            setLogs(localResult.rows);
+            setLogs(normalizeWebLogBatch(localResult.rows));
             return;
           }
         }
         if (logsRef.current.length > 0 && e2ee.isProfileUnlocked(profileId)) {
           const decrypted = await e2ee.decryptLogsBatch(profileId, logsRef.current);
-          setLogs(decrypted);
+          setLogs(normalizeWebLogBatch(decrypted));
         }
       } catch {
         // Ignore post-unlock local re-query errors
@@ -349,6 +357,7 @@ export function useLogsFetcher({
       customRange,
       searchQuery,
       statusFilter,
+      sourceFilter,
       accessPointIdFilter,
       destCountryFilter,
       ispFilter

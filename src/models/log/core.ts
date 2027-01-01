@@ -2,6 +2,8 @@ import { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { ResolutionLog } from "../../types";
 import { escapeLikePattern, normalizeBoundedLimit } from "../../utils/sql";
 import { normalizeKemCtToBase64, normalizeLogBatchKemCt } from "../../lib/crypto/e2ee/base64";
+import { normalizeLogHandling } from "../../lib/decisionStats";
+import { allowedLogSql, effectiveLogActionSql } from "../../lib/upstreamRefusal";
 
 let logSeqCounter = 0;
 
@@ -37,6 +39,7 @@ export interface GetLogsOptions {
   geo_country?: string;
   reason?: string;
   record_type?: string;
+  source?: string;
 }
 
 /**
@@ -99,7 +102,7 @@ export class LogCoreModel {
   createInsertStatement(log: ResolutionLog): D1PreparedStatement {
     const logId = log.id ?? generateLogId();
     return this.db.prepare(
-      "INSERT INTO logs (profile_id, timestamp, id, access_point_id, client_ip, geo_country, domain, record_type, protocol, action, reason, answer, dest_geoip, ecs, upstream, upstream_protocol, latency, dest_country_code, dest_country, dest_isp, encrypt_version, kem_key_id, encrypted_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      "INSERT INTO logs (profile_id, timestamp, id, access_point_id, client_ip, geo_country, domain, record_type, protocol, action, reason, answer, dest_geoip, ecs, upstream, upstream_protocol, decision_source, nextdns_url, latency, dest_country_code, dest_country, dest_isp, encrypt_version, kem_key_id, encrypted_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).bind(
       log.profile_id,
       log.timestamp,
@@ -117,6 +120,8 @@ export class LogCoreModel {
       log.ecs || null,
       log.upstream || null,
       log.upstream_protocol || null,
+      log.decision_source || null,
+      log.nextdns_url || null,
       log.latency || null,
       log.dest_country_code || null,
       log.dest_country || null,
@@ -149,13 +154,13 @@ export class LogCoreModel {
     let baseSelect = "";
     if (options.export) {
       baseSelect = `
-        SELECT l.profile_id, l.access_point_id, l.timestamp, l.client_ip, l.geo_country, l.domain, l.record_type, l.protocol, l.action, l.reason, l.answer, l.dest_geoip, l.ecs, l.upstream, l.upstream_protocol, l.latency, l.dest_country_code, l.dest_country, l.dest_isp, l.encrypt_version, l.kem_key_id, l.encrypted_payload, k.kem_ct
+        SELECT l.profile_id, l.access_point_id, l.timestamp, l.client_ip, l.geo_country, l.domain, l.record_type, l.protocol, l.action, l.reason, l.answer, l.dest_geoip, l.ecs, l.upstream, l.upstream_protocol, l.decision_source, l.nextdns_url, l.latency, l.dest_country_code, l.dest_country, l.dest_isp, l.encrypt_version, l.kem_key_id, l.encrypted_payload, k.kem_ct
         FROM logs l
         LEFT JOIN kem_keys k ON l.kem_key_id = k.id
       `;
     } else {
       baseSelect = `
-        SELECT l.id, l.timestamp, l.client_ip, l.domain, l.action, l.record_type, l.protocol, l.upstream_protocol, l.latency, l.answer, l.geo_country, l.reason, l.access_point_id, l.dest_country_code, l.dest_country, l.dest_isp, l.encrypt_version, l.kem_key_id, l.encrypted_payload, k.kem_ct, ap.name as access_point_name 
+        SELECT l.id, l.timestamp, l.client_ip, l.domain, l.action, l.record_type, l.protocol, l.upstream_protocol, l.decision_source, l.nextdns_url, l.latency, l.answer, l.geo_country, l.reason, l.access_point_id, l.dest_country_code, l.dest_country, l.dest_isp, l.encrypt_version, l.kem_key_id, l.encrypted_payload, k.kem_ct, ap.name as access_point_name 
         FROM logs l
         LEFT JOIN access_points ap ON l.access_point_id = ap.id
         LEFT JOIN kem_keys k ON l.kem_key_id = k.id
@@ -170,9 +175,18 @@ export class LogCoreModel {
       whereClauses.push("l.access_point_id = ?");
       params.push(options.access_point_id);
     }
-    if (options.status) {
+    if (options.status === "PASS") {
+      whereClauses.push(allowedLogSql("l.action", "l.answer"));
+    } else if (options.status === "BLOCK") {
+      whereClauses.push(`(${effectiveLogActionSql("l.action", "l.answer")} = 'BLOCK')`);
+    } else if (options.status) {
       whereClauses.push("l.action = ?");
       params.push(options.status);
+    }
+    if (options.source === "local") {
+      whereClauses.push("(l.decision_source = 'local' OR ((l.decision_source IS NULL OR l.decision_source = '') AND l.reason = 'Memory Cache'))");
+    } else if (options.source === "nextdns") {
+      whereClauses.push("(l.decision_source = 'nextdns' OR ((l.decision_source IS NULL OR l.decision_source = '') AND l.reason = 'Upstream Block'))");
     }
     if (options.geo_country) {
       whereClauses.push("l.geo_country = ?");
@@ -232,7 +246,7 @@ export class LogCoreModel {
     }
 
     const { results } = await this.db.prepare(queryStr).bind(...params).all<ResolutionLog>();
-    return normalizeLogBatchKemCt(results);
+    return normalizeLogBatchKemCt(results).map((log) => normalizeLogHandling(log));
   }
 
   /**
@@ -255,7 +269,7 @@ export class LogCoreModel {
       `)
         .bind(profileId, timestamp, logId)
         .first<ResolutionLog | null>();
-      return row ? { ...row, kem_ct: normalizeKemCtToBase64(row.kem_ct) } : null;
+      return row ? normalizeLogHandling({ ...row, kem_ct: normalizeKemCtToBase64(row.kem_ct) }) : null;
     }
 
     const row = await this.db.prepare(`
@@ -269,7 +283,7 @@ export class LogCoreModel {
     `)
       .bind(profileId, logId)
       .first<ResolutionLog | null>();
-    return row ? { ...row, kem_ct: normalizeKemCtToBase64(row.kem_ct) } : null;
+    return row ? normalizeLogHandling({ ...row, kem_ct: normalizeKemCtToBase64(row.kem_ct) }) : null;
   }
 
   /**

@@ -25,6 +25,60 @@ import { UnlockWithRecoveryDialog } from "../LogsView/components/UnlockWithRecov
 import { RotatedKeyNotificationDialog } from "../LogsView/components/RotatedKeyNotificationDialog";
 import { useLogsE2ee } from "../LogsView/hooks/useLogsE2ee";
 import { PAGE_CONTAINER_WIDE } from "../../constants/layout";
+import type { DecisionSideView } from "./types";
+
+function sideTotal(side: DecisionSideView): number {
+  return side.pass + side.block + side.redirect + side.fail;
+}
+
+function DecisionSide({
+  title,
+  side,
+  passLabel,
+  blockLabel,
+  redirectLabel,
+  failLabel,
+  totalLabel
+}: {
+  title: string;
+  side: DecisionSideView;
+  passLabel: string;
+  blockLabel: string;
+  redirectLabel: string;
+  failLabel: string;
+  totalLabel: string;
+}) {
+  return (
+    <div className="rounded-lg border border-gray-100 dark:border-gray-800 p-4">
+      <div className="flex items-baseline justify-between gap-3 mb-3">
+        <div className="font-semibold dark:text-white">{title}</div>
+        <div className="text-sm text-gray-500 dark:text-gray-400">{totalLabel}</div>
+      </div>
+      <dl className="grid grid-cols-2 gap-2 text-sm">
+        <div>
+          <dt className="text-gray-500 dark:text-gray-400">{passLabel}</dt>
+          <dd className="text-lg font-bold text-green-600 dark:text-green-400">{side.pass.toLocaleString()}</dd>
+        </div>
+        <div>
+          <dt className="text-gray-500 dark:text-gray-400">{blockLabel}</dt>
+          <dd className="text-lg font-bold text-red-600 dark:text-red-400">{side.block.toLocaleString()}</dd>
+        </div>
+        {side.redirect > 0 && (
+          <div>
+            <dt className="text-gray-500 dark:text-gray-400">{redirectLabel}</dt>
+            <dd className="text-lg font-bold text-amber-600 dark:text-amber-400">{side.redirect.toLocaleString()}</dd>
+          </div>
+        )}
+        {side.fail > 0 && (
+          <div>
+            <dt className="text-gray-500 dark:text-gray-400">{failLabel}</dt>
+            <dd className="text-lg font-bold text-gray-700 dark:text-gray-200">{side.fail.toLocaleString()}</dd>
+          </div>
+        )}
+      </dl>
+    </div>
+  );
+}
 
 // Lazy-load chart components so that recharts and react19-simple-maps
 // are only fetched when the Analytics page is actually rendered.
@@ -143,6 +197,83 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ profileId, toaster
 
       {/* Metrics */}
       <AnalyticsMetricCards data={data} />
+
+      {data?.decision_breakdown && (
+        <Card elevation={Elevation.ONE} className="dark:bg-gray-900 dark:border-gray-800">
+          <H5 className="mb-2 font-bold">{t("analytics.decisionSplit")}</H5>
+          <p className="text-sm text-gray-600 dark:text-gray-300">{t("analytics.decisionSplitNote")}</p>
+          {data.decision_breakdown.recorded_since ? (
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              {t("analytics.decisionSplitSince", {
+                time: new Date(data.decision_breakdown.recorded_since * 1000).toLocaleString()
+              })}
+            </p>
+          ) : (
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t("analytics.decisionSplitPending")}</p>
+          )}
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <DecisionSide
+              title={t("analytics.askedNextDns")}
+              side={data.decision_breakdown.nextdns}
+              passLabel={t("analytics.decisionPass")}
+              blockLabel={t("analytics.decisionBlock")}
+              redirectLabel={t("analytics.decisionRedirect")}
+              failLabel={t("analytics.decisionFail")}
+              totalLabel={t("analytics.decisionTotal", { count: sideTotal(data.decision_breakdown.nextdns).toLocaleString() })}
+            />
+            <DecisionSide
+              title={t("analytics.handledLocally")}
+              side={data.decision_breakdown.local}
+              passLabel={t("analytics.decisionPass")}
+              blockLabel={t("analytics.decisionBlock")}
+              redirectLabel={t("analytics.decisionRedirect")}
+              failLabel={t("analytics.decisionFail")}
+              totalLabel={t("analytics.decisionTotal", { count: sideTotal(data.decision_breakdown.local).toLocaleString() })}
+            />
+          </div>
+        </Card>
+      )}
+
+      {(data?.nextdns_urls?.urls?.length || data?.nextdns_quota?.tracked) && (
+        <Card elevation={Elevation.ONE} className="dark:bg-gray-900 dark:border-gray-800">
+          <H5 className="mb-2 font-bold">{t("analytics.nextdnsUrlVisits")}</H5>
+          <p className="text-sm text-gray-600 dark:text-gray-300">{t("analytics.nextdnsUrlVisitsNote")}</p>
+          {data.nextdns_urls?.recorded_since ? (
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              {t("analytics.nextdnsUrlVisitsSince", {
+                time: new Date(data.nextdns_urls.recorded_since * 1000).toLocaleString()
+              })}
+            </p>
+          ) : (
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t("analytics.nextdnsUrlVisitsPending")}</p>
+          )}
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-gray-500 dark:text-gray-400">
+                  <th className="py-2 pr-3 font-medium">{t("analytics.nextdnsUrl")}</th>
+                  <th className="py-2 pr-3 font-medium">{t("analytics.nextdnsRangeVisits")}</th>
+                  <th className="py-2 pr-3 font-medium">{t("analytics.nextdnsMonthVisits", { month: data.nextdns_urls?.month || data.nextdns_quota?.month || "" })}</th>
+                  <th className="py-2 font-medium">{t("analytics.nextdnsMonthRemaining")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data.nextdns_urls?.urls || []).map((row) => (
+                  <tr key={row.upstream_url || "unlabeled"} className="border-t border-gray-100 dark:border-gray-800">
+                    <td className="py-2 pr-3 break-all dark:text-white">{row.upstream_url || t("analytics.nextdnsUrlUnlabeled")}</td>
+                    <td className="py-2 pr-3 font-semibold dark:text-white">{row.range_visits.toLocaleString()}</td>
+                    <td className="py-2 pr-3 dark:text-white">{row.month_visits.toLocaleString()} / {row.limit.toLocaleString()}</td>
+                    <td className={`py-2 ${row.month_visits >= row.limit * 0.8 ? "text-amber-600 dark:text-amber-400" : "dark:text-white"}`}>
+                      {row.remaining.toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">{t("analytics.nextdnsQuotaLearning")}</p>
+        </Card>
+      )}
 
       {/* Trend Chart */}
       <Card elevation={Elevation.ONE} className="dark:bg-gray-900 dark:border-gray-800 relative">

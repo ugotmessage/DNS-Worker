@@ -1,10 +1,12 @@
 import { useEffect } from "react";
 import type { LogEntry } from "../../types";
 import { logsWs } from "../../../../services";
+import { normalizeWebLogBatch } from "../../utils/logHandling";
 
 export interface UseRealtimeLogsParams {
   realtimeRefresh: boolean;
   statusFilter: string | null;
+  sourceFilter: string | null;
   accessPointIdFilter: string | null;
   destCountryFilter: string | null;
   ispFilter: string | null;
@@ -24,6 +26,7 @@ export interface UseRealtimeLogsParams {
 export function useRealtimeLogs({
   realtimeRefresh,
   statusFilter,
+  sourceFilter,
   accessPointIdFilter,
   destCountryFilter,
   ispFilter,
@@ -37,11 +40,13 @@ export function useRealtimeLogs({
   useEffect(() => {
     if (!realtimeRefresh) return;
 
-    const unsubscribe = logsWs.onNewLogs((newLogs: LogEntry[]) => {
+    const unsubscribe = logsWs.onNewLogs((incoming: LogEntry[]) => {
+      const newLogs = normalizeWebLogBatch(incoming || []);
       if (!newLogs || newLogs.length === 0) return;
 
       const filteredNew = newLogs.filter((log) => {
         if (statusFilter && log.action !== statusFilter) return false;
+        if (sourceFilter && log.decision_source !== sourceFilter) return false;
         if (accessPointIdFilter && log.access_point_id !== accessPointIdFilter) return false;
         if (
           destCountryFilter &&
@@ -94,6 +99,7 @@ export function useRealtimeLogs({
   }, [
     realtimeRefresh,
     statusFilter,
+    sourceFilter,
     accessPointIdFilter,
     destCountryFilter,
     ispFilter,

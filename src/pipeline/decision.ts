@@ -24,7 +24,8 @@ export async function applyDomainDecisions(
       db: context.env.DB,
       profileId: context.profileId,
       settings,
-      domain: query.name
+      domain: query.name,
+      context
     });
   } catch {
     track("domain_decision");

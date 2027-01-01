@@ -39,6 +39,7 @@ export interface SensitiveLogData {
   dest_isp?: string | null;
   ecs?: string | null;
   upstream?: string | null;
+  nextdns_url?: string | null;
   reason?: string | null;
 }
 

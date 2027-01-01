@@ -5,6 +5,7 @@ import type { PresetTimeRange, TimeRange } from "../types";
 import type { AccessPoint } from "../../../types/auth";
 import { TimeRangeSelector } from "./TimeRangeSelector";
 import { StatusFilter } from "./StatusFilter";
+import { SourceFilter } from "./SourceFilter";
 import { AccessPointFilter } from "./AccessPointFilter";
 import { DestCountryFilter } from "./DestCountryFilter";
 import { IspFilter } from "./IspFilter";
@@ -23,6 +24,8 @@ export interface LogsHeaderProps {
   setRealtimeRefresh: (val: boolean) => void;
   statusFilter: string | null;
   setStatusFilter: (val: string | null) => void;
+  sourceFilter: string | null;
+  setSourceFilter: (val: string | null) => void;
   accessPointIdFilter: string | null;
   setAccessPointIdFilter: (val: string | null) => void;
   accessPoints: AccessPoint[];
@@ -54,6 +57,8 @@ export const LogsHeader: React.FC<LogsHeaderProps> = ({
   setRealtimeRefresh,
   statusFilter,
   setStatusFilter,
+  sourceFilter,
+  setSourceFilter,
   accessPointIdFilter,
   setAccessPointIdFilter,
   accessPoints,
@@ -73,10 +78,11 @@ export const LogsHeader: React.FC<LogsHeaderProps> = ({
   const { t } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(true);
 
-  const hasActiveFilters = statusFilter !== null || accessPointIdFilter !== null || destCountryFilter !== null || ispFilter !== null;
+  const hasActiveFilters = statusFilter !== null || sourceFilter !== null || accessPointIdFilter !== null || destCountryFilter !== null || ispFilter !== null;
 
   const handleClearFilters = () => {
     setStatusFilter(null);
+    setSourceFilter(null);
     setAccessPointIdFilter(null);
     setDestCountryFilter(null);
     setIspFilter(null);
@@ -183,6 +189,11 @@ export const LogsHeader: React.FC<LogsHeaderProps> = ({
             <StatusFilter
               statusFilter={statusFilter}
               setStatusFilter={setStatusFilter}
+              isMobile={isMobile}
+            />
+            <SourceFilter
+              sourceFilter={sourceFilter}
+              setSourceFilter={setSourceFilter}
               isMobile={isMobile}
             />
             {accessPoints.length > 0 && (

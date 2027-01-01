@@ -786,7 +786,7 @@
     "retentionDuration": "Thời gian lưu giữ",
     "retentionDesc": "Nhật ký được xóa tự động. ",
     "skipLogOnPass": "Không ghi nhật ký các truy vấn được phép",
-    "skipLogOnPassDesc": "Khi bật, các truy vấn được phép thông thường sẽ không được ghi lại. Chỉ các truy vấn bị chặn, chuyển hướng hoặc thất bại mới được lưu.",
+    "skipLogOnPassDesc": "Allowed queries are also written to the log, with whether this query asked NextDNS or was handled locally, so the log matches the statistics.",
     "ecsTitle": "EDNS Client Subnet (ECS)",
     "ecsUpstreamHint": "ECS-подсеть, отправляемая на upstream-сервер",
     "sendEcs": "Gửi ECS",

@@ -8,6 +8,27 @@ import { getDatabase } from './database';
 import { resolveEffectiveLogsSource } from './querySource';
 import type { WorkerAnalyticsParams, WorkerAnalyticsResult, WorkerQueryParamsISPs } from './types';
 
+const SINKHOLE_SQL = (answerCol: string) => {
+  const compacted = `lower(replace(coalesce(${answerCol}, ''), ' ', ''))`;
+  const wrapped = `(',' || ${compacted} || ',')`;
+  const stripped = `replace(replace(replace(replace(replace(${wrapped}, ',0.0.0.0,', ',,'), ',127.0.0.1,', ',,'), ',::1,', ',,'), ',::,', ',,'), ',:,', ',,')`;
+  return `(
+    ${answerCol} IS NOT NULL AND trim(${answerCol}) != ''
+    AND (
+      instr(${wrapped}, ',0.0.0.0,') > 0
+      OR instr(${wrapped}, ',127.0.0.1,') > 0
+      OR instr(${wrapped}, ',:,') > 0
+      OR instr(${wrapped}, ',::,') > 0
+      OR instr(${wrapped}, ',::1,') > 0
+    )
+    AND ${stripped} NOT GLOB '*[0-9].[0-9]*.[0-9]*.[0-9]*'
+    AND instr(${stripped}, ':') = 0
+  )`;
+};
+
+const effectiveActionSql = (actionCol: string, answerCol: string) =>
+  `CASE WHEN ${actionCol} = 'PASS' AND ${SINKHOLE_SQL(answerCol)} THEN 'BLOCK' ELSE ${actionCol} END`;
+
 /**
  * Computes multi-dimensional analytics for a specific time range and profile,
  * seamlessly reading non-sensitive fields from L1 OPFS and decrypted details from volatile `mem_plain`.
@@ -22,6 +43,8 @@ export function handleQueryAnalytics(params: WorkerAnalyticsParams): WorkerAnaly
 
   const tsCol = src.col('timestamp');
   const actionCol = src.col('action');
+  const answerCol = src.col('answer');
+  const effectiveAction = effectiveActionSql(actionCol, answerCol);
   const domainCol = src.col('domain');
   const clientIpCol = src.col('client_ip');
   const geoCountryCol = src.col('geo_country');
@@ -40,10 +63,10 @@ export function handleQueryAnalytics(params: WorkerAnalyticsParams): WorkerAnaly
   const summaryRows: { action: string; count: number }[] = [];
   const summaryStmt = db.prepare(`
     ${src.ctePrefix}
-    SELECT ${actionCol} as action, count(*) as count 
+    SELECT ${effectiveAction} as action, count(*) as count 
     FROM ${src.fromClause}
     WHERE ${baseWhere} 
-    GROUP BY ${actionCol};
+    GROUP BY ${effectiveAction};
   `);
   try {
     summaryStmt.bind(baseBinds);
@@ -58,10 +81,10 @@ export function handleQueryAnalytics(params: WorkerAnalyticsParams): WorkerAnaly
   const trendRows: { timestamp: number; action: string; count: number }[] = [];
   const trendStmt = db.prepare(`
     ${src.ctePrefix}
-    SELECT (${tsCol} / ?) * ? as bucket_ts, ${actionCol} as action, count(*) as count 
+    SELECT (${tsCol} / ?) * ? as bucket_ts, ${effectiveAction} as action, count(*) as count 
     FROM ${src.fromClause}
     WHERE ${baseWhere} 
-    GROUP BY bucket_ts, ${actionCol}
+    GROUP BY bucket_ts, ${effectiveAction}
     ORDER BY bucket_ts ASC;
   `);
   try {
@@ -81,7 +104,8 @@ export function handleQueryAnalytics(params: WorkerAnalyticsParams): WorkerAnaly
     SELECT ${domainCol} as domain, count(*) as count 
     FROM ${src.fromClause}
     WHERE ${baseWhere}
-      AND ${actionCol} IN ('PASS', 'REDIRECT')
+      AND ${actionCol} = 'PASS'
+      AND NOT ${SINKHOLE_SQL(answerCol)}
       AND ${domainCol} IS NOT NULL AND ${domainCol} != '' AND ${domainCol} != '[Encrypted]'
     GROUP BY ${domainCol}
     ORDER BY count DESC 
@@ -103,7 +127,7 @@ export function handleQueryAnalytics(params: WorkerAnalyticsParams): WorkerAnaly
     SELECT ${domainCol} as domain, count(*) as count 
     FROM ${src.fromClause}
     WHERE ${baseWhere}
-      AND ${actionCol} = 'BLOCK'
+      AND (${actionCol} IN ('BLOCK', 'REDIRECT') OR (${actionCol} = 'PASS' AND ${SINKHOLE_SQL(answerCol)}))
       AND ${domainCol} IS NOT NULL AND ${domainCol} != '' AND ${domainCol} != '[Encrypted]'
     GROUP BY ${domainCol}
     ORDER BY count DESC 

@@ -6,6 +6,7 @@ import { Lock } from "lucide-react";
 import type {  LogEntry  } from "../types";
 import { RequestProtocolBadge } from "./RequestProtocolBadge";
 import { DomainIcon } from "../../../components/DomainIcon";
+import { HandlingBadge } from "./HandlingBadge";
 
 export interface LogsListProps {
   logs: LogEntry[];
@@ -91,6 +92,7 @@ export const LogsList: React.FC<LogsListProps> = ({
                 </span>
               )}
               {log.protocol && <RequestProtocolBadge protocol={log.protocol} />}
+              <HandlingBadge log={log} />
             </div>
             <div className="text-[10px] opacity-40 font-mono italic">
               {log.latency ? `${log.latency}ms` : ""}
