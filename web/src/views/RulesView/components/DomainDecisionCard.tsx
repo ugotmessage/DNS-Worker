@@ -57,7 +57,7 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
   const [enabled, setEnabled] = useState(false);
   const [learningEnabled, setLearningEnabled] = useState(false);
   const [classifierUrl, setClassifierUrl] = useState("");
-  const [unknownPolicy, setUnknownPolicy] = useState<"BLOCK" | "FAIL" | "DEFAULT">("BLOCK");
+  const [unknownPolicy, setUnknownPolicy] = useState<"BLOCK" | "FAIL" | "ALLOW">("BLOCK");
   const [ui, setUi] = useState(createDomainDecisionUiState);
   const [preview, setPreview] = useState<DomainDecisionPreview | null>(null);
   const [savingOverride, setSavingOverride] = useState(false);
@@ -71,7 +71,7 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
       setEnabled(Boolean(data.enabled));
       setLearningEnabled(Boolean(data.learning_enabled));
       setClassifierUrl(data.classifier_url || "");
-      setUnknownPolicy(data.unknown_policy === "FAIL" || data.unknown_policy === "DEFAULT" ? data.unknown_policy : "BLOCK");
+      setUnknownPolicy(data.unknown_policy === "FAIL" || data.unknown_policy === "ALLOW" ? data.unknown_policy : "BLOCK");
     } catch (e: unknown) {
       setConfigError(e instanceof Error ? e.message : t("rules.decision.loadFailed", "Failed to load domain decisions"));
     } finally {
@@ -189,16 +189,13 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
               label={t("dnsManagement.unknownPolicy", "When DNS filtering has no answer")}
               helperText={t(
                 "dnsManagement.unknownPolicyHelp",
-                "Block locally answers with a block. Return an error gives no answer and does not allow the query; the device may retry or ask another DNS. Follow the default policy uses the profile default policy; an allowed domain is not learned as allowed, so DNS filtering is asked again next time."
+                "Block locally answers with a block. Return an error gives no answer and does not allow the query; the device may retry or ask another DNS. Allow resolves normally and does not look at the \u201con no match\u201d setting; an allowed domain is not learned as allowed, so DNS filtering is asked again next time."
               )}
             >
               <HTMLSelect
                 value={unknownPolicy}
-                onChange={(e) => setUnknownPolicy(e.target.value as "BLOCK" | "FAIL" | "DEFAULT")}
-                options={unknownPolicyOptions(
-                  t,
-                  config?.default_policy === "BLOCK" ? t("settings.blockAll") : t("settings.allowAll")
-                )}
+                onChange={(e) => setUnknownPolicy(e.target.value as "BLOCK" | "FAIL" | "ALLOW")}
+                options={unknownPolicyOptions(t)}
               />
             </FormGroup>
             <div>

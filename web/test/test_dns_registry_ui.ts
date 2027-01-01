@@ -84,25 +84,28 @@ for (const { name, data } of locales) {
     assert.ok(!option.label.includes("NULL_IP") && !option.label.includes("CUSTOM_IP"),
       `${name} block option leaks raw enum: ${option.label}`);
   }
-  const allowLabel = lookup(data, "settings.allowAll")!;
-  for (const option of unknownPolicyOptions(t, allowLabel)) {
-    assert.equal(unknownPolicyLabel(t, option.value, allowLabel), option.label,
+  for (const option of unknownPolicyOptions(t)) {
+    assert.equal(unknownPolicyLabel(t, option.value), option.label,
       `${name} unknown policy ${option.value}`);
-    assert.ok(!/\b(BLOCK|FAIL|DEFAULT)\b/.test(option.label),
+    assert.ok(!/\b(BLOCK|FAIL|DEFAULT|ALLOW)\b/.test(option.label),
       `${name} unknown option leaks raw enum: ${option.label}`);
     assert.ok(!option.label.includes("失敗關閉") && !option.label.includes("失败关闭")
       && !option.label.toLowerCase().includes("fail closed"),
       `${name} unknown option uses jargon: ${option.label}`);
+    assert.ok(!option.label.includes("照預設政策") && !option.label.includes("按默认政策")
+      && !option.label.toLowerCase().includes("default policy"),
+      `${name} unknown option must not couple to the default policy: ${option.label}`);
   }
-  assert.deepEqual(unknownPolicyOptions(t, allowLabel).map((o) => o.value),
-    ["BLOCK", "FAIL", "DEFAULT"], `${name} unknown policy has three options`);
-  const defaultOption = unknownPolicyOptions(t, allowLabel)[2];
-  assert.ok(defaultOption.label.includes(allowLabel),
-    `${name} default-policy option shows the current default: ${defaultOption.label}`);
-  for (const key of ["dnsManagement.unknownDefault", "dnsManagement.currently", "dnsManagement.unknownDefaultSuffix",
-    "dnsManagement.unknownPolicyHelp"]) {
+  assert.deepEqual(unknownPolicyOptions(t).map((o) => o.value),
+    ["BLOCK", "FAIL", "ALLOW"], `${name} unknown policy has three options`);
+  assert.equal(unknownPolicyLabel(t, "DEFAULT"), unknownPolicyOptions(t)[2].label,
+    `${name} legacy DEFAULT shows as the allow option`);
+  for (const key of ["dnsManagement.unknownAllow", "dnsManagement.unknownPolicyHelp"]) {
     assert.ok(lookup(data, key), `${name} missing ${key}`);
   }
+  assert.ok(!lookup(data, "dnsManagement.unknownPolicyHelp")!.includes("照預設政策")
+    && !lookup(data, "dnsManagement.unknownPolicyHelp")!.includes("按默认政策"),
+    `${name} unknown policy help must not mention following the default policy`);
 }
 
 // Panel heading is the selected node's title, rendered from the same data.

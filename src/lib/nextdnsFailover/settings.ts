@@ -347,7 +347,7 @@ export function persistableDomainDecisions(
     enabled: boolean;
     classifier_url?: string;
     learning_enabled: boolean;
-    unknown_policy: "BLOCK" | "FAIL" | "DEFAULT";
+    unknown_policy: "BLOCK" | "FAIL" | "ALLOW";
   },
   failover: NextDnsFailoverSettings
 ): ProfileSettings["domain_decisions"] {

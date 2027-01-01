@@ -376,9 +376,8 @@ export async function updateProfileRule(
 
 export interface DomainDecisionConfig {
   enabled: boolean;
-  default_policy?: "ALLOW" | "BLOCK";
   learning_enabled: boolean;
-  unknown_policy: "BLOCK" | "FAIL" | "DEFAULT";
+  unknown_policy: "BLOCK" | "FAIL" | "ALLOW";
   classifier_configured: boolean;
   classifier_url: string;
   overrides: Array<{ domain: string; verdict: "BLOCK" | "ALLOW"; updated_at: number }>;
@@ -403,7 +402,7 @@ export interface DomainDecisionPreview {
   custom_rule_conflict: boolean;
   effective_action: "BLOCK" | "ALLOW" | "REDIRECT" | "FAIL" | "UNCHANGED";
   resolution_path: string;
-  unknown_policy: "BLOCK" | "FAIL" | "DEFAULT";
+  unknown_policy: "BLOCK" | "FAIL" | "ALLOW";
 }
 
 export async function getDomainDecisions(profileId: string): Promise<DomainDecisionConfig> {
@@ -418,7 +417,7 @@ export async function updateDomainDecisions(
     enabled: boolean;
     classifier_url?: string;
     learning_enabled: boolean;
-    unknown_policy: "BLOCK" | "FAIL" | "DEFAULT";
+    unknown_policy: "BLOCK" | "FAIL" | "ALLOW";
   }
 ): Promise<void> {
   const res = await profileFetch(`/api/profiles/${profileId}/domain-decisions`, {

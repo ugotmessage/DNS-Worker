@@ -23,6 +23,14 @@ function defaultNextDnsClassifier(settings: ProfileSettings | null | undefined):
   return checked.ok ? checked.url : "";
 }
 
+/** Legacy "DEFAULT" (follow default policy) reads as ALLOW; writes use ALLOW. */
+export function normalizeUnknownPolicy(raw: unknown): DomainDecisionUnknownPolicy | null {
+  if (raw === "DEFAULT") return "ALLOW";
+  return DOMAIN_DECISION_UNKNOWN_POLICIES.includes(raw as DomainDecisionUnknownPolicy)
+    ? (raw as DomainDecisionUnknownPolicy)
+    : null;
+}
+
 export function readDomainDecisionSettings(settings: ProfileSettings | null | undefined): DomainDecisionSettings {
   const raw = settings?.domain_decisions;
   const defaultClassifier = defaultNextDnsClassifier(settings);
@@ -33,9 +41,7 @@ export function readDomainDecisionSettings(settings: ProfileSettings | null | un
   const learning_enabled = raw?.learning_enabled === undefined
     ? enabled && Boolean(classifier_url)
     : Boolean(raw.learning_enabled) && enabled && Boolean(classifier_url);
-  const unknown_policy = DOMAIN_DECISION_UNKNOWN_POLICIES.includes(raw?.unknown_policy as DomainDecisionUnknownPolicy)
-    ? (raw!.unknown_policy as DomainDecisionUnknownPolicy)
-    : DEFAULT_UNKNOWN_POLICY;
+  const unknown_policy = normalizeUnknownPolicy(raw?.unknown_policy) ?? DEFAULT_UNKNOWN_POLICY;
   return {
     enabled,
     classifier_url: classifier_url || undefined,
@@ -91,10 +97,11 @@ export function sanitizeDomainDecisionSettings(input: unknown): { ok: true; valu
   }
   let unknown_policy: DomainDecisionUnknownPolicy = DEFAULT_UNKNOWN_POLICY;
   if (raw.unknown_policy !== undefined) {
-    if (!DOMAIN_DECISION_UNKNOWN_POLICIES.includes(raw.unknown_policy as DomainDecisionUnknownPolicy)) {
+    const normalized = normalizeUnknownPolicy(raw.unknown_policy);
+    if (!normalized) {
       return { ok: false, error: "invalid_unknown_policy" };
     }
-    unknown_policy = raw.unknown_policy as DomainDecisionUnknownPolicy;
+    unknown_policy = normalized;
   }
   return {
     ok: true,

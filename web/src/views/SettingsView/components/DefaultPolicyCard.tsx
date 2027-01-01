@@ -64,25 +64,22 @@ export const DefaultPolicyCard: React.FC<DefaultPolicyCardProps> = ({ settings, 
         label={t("dnsManagement.unknownPolicy", "When DNS filtering has no answer")}
         helperText={t(
           "dnsManagement.unknownPolicyHelp",
-          "Block locally answers with a block. Return an error gives no answer and does not allow the query; the device may retry or ask another DNS. Follow the default policy uses the \u201con no match\u201d setting above; an allowed domain is not learned as allowed, so DNS filtering is asked again next time."
+          "Block locally answers with a block. Return an error gives no answer and does not allow the query; the device may retry or ask another DNS. Allow resolves normally and does not look at the \u201con no match\u201d setting; an allowed domain is not learned as allowed, so DNS filtering is asked again next time."
         )}
       >
         <HTMLSelect
           fill
-          value={decisions.unknown_policy || "BLOCK"}
+          value={decisions.unknown_policy === "DEFAULT" ? "ALLOW" : decisions.unknown_policy || "BLOCK"}
           onChange={(e) =>
             setSettings({
               ...settings,
               domain_decisions: {
                 ...decisions,
-                unknown_policy: e.target.value as "BLOCK" | "FAIL" | "DEFAULT"
+                unknown_policy: e.target.value as "BLOCK" | "FAIL" | "ALLOW"
               } as ProfileSettings["domain_decisions"]
             })
           }
-          options={unknownPolicyOptions(
-            t,
-            settings.default_policy === "BLOCK" ? t("settings.blockAll") : t("settings.allowAll")
-          )}
+          options={unknownPolicyOptions(t)}
         />
       </FormGroup>
     </div>

@@ -19,25 +19,19 @@ export const blockModeLabel = (t: Translate, mode: string | undefined): string =
 };
 
 /**
- * Options for "when DNS filtering has no answer". The DEFAULT option
- * carries the profile's current default-policy text so the user sees
- * what following it means right now; summaries and the select share
- * this helper, so the wording is identical in both places.
+ * Options for "when DNS filtering has no answer". ALLOW resolves
+ * normally; it does not follow the "on no match" default policy.
+ * Summaries and the select share this helper, so the wording is
+ * identical in both places. Legacy stored "DEFAULT" shows as ALLOW.
  */
-export const unknownPolicyOptions = (t: Translate, defaultPolicyLabel: string) => [
+export const unknownPolicyOptions = (t: Translate) => [
   { value: "BLOCK", label: t("dnsManagement.unknownBlock", "Block locally") },
   { value: "FAIL", label: t("dnsManagement.unknownFail", "Return an error (SERVFAIL)") },
-  {
-    value: "DEFAULT",
-    label: `${t("dnsManagement.unknownDefault", "Follow the default policy")}${t("dnsManagement.unknownDefaultSuffix", " (currently: {{policy}})").replace("{{policy}}", defaultPolicyLabel)}`
-  }
+  { value: "ALLOW", label: t("dnsManagement.unknownAllow", "Allow (resolve normally)") }
 ];
 
-export const unknownPolicyLabel = (
-  t: Translate,
-  policy: string | undefined,
-  defaultPolicyLabel: string
-): string => {
-  const options = unknownPolicyOptions(t, defaultPolicyLabel);
-  return (options.find((option) => option.value === (policy || "BLOCK")) || options[0]).label;
+export const unknownPolicyLabel = (t: Translate, policy: string | undefined): string => {
+  const options = unknownPolicyOptions(t);
+  const value = policy === "DEFAULT" ? "ALLOW" : policy || "BLOCK";
+  return (options.find((option) => option.value === value) || options[0]).label;
 };

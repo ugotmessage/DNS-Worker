@@ -65,7 +65,6 @@ export async function handleProfileDomainDecisionsRequest(
         enabled: feature.enabled,
         learning_enabled: feature.learning_enabled,
         unknown_policy: feature.unknown_policy,
-        default_policy: settings.default_policy,
         classifier_configured: Boolean(feature.classifier_url),
         classifier_url: feature.classifier_url || "",
         overrides: overrides.map((row) => ({ domain: row.domain, verdict: row.verdict, updated_at: row.updated_at })),
