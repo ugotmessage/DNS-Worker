@@ -68,7 +68,7 @@
     "rules": "規則",
     "stats": "統計",
     "logs": "日誌",
-    "filter": "過濾項",
+    "filter": "外部清單",
     "settings": "設定",
     "noActiveProfileHint": "未選擇配置，點擊前往配置列表",
     "groupAccessPoints": "接入點",
