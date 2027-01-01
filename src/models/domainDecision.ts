@@ -51,6 +51,51 @@ export class DomainDecisionModel {
     return results || [];
   }
 
+  /**
+   * Recent learned verdicts across the profile's current DNS filtering
+   * sources, one row per domain. A domain learned as BLOCK by any source
+   * shows as BLOCK, matching live resolution where any block wins.
+   */
+  async listRecentLearned(
+    profileId: string,
+    classifierFps: string[],
+    limit = 20
+  ): Promise<Array<{ domain: string; verdict: StoredVerdict; learned_at: number }>> {
+    const fps = [...new Set(classifierFps.filter(Boolean))];
+    if (!fps.length) return [];
+    const placeholders = fps.map(() => "?").join(", ");
+    const { results } = await this.db
+      .prepare(
+        `SELECT domain,
+                CASE WHEN SUM(CASE WHEN verdict = 'BLOCK' THEN 1 ELSE 0 END) > 0
+                     THEN 'BLOCK' ELSE 'ALLOW' END AS verdict,
+                MAX(learned_at) AS learned_at
+         FROM domain_learned_verdicts
+         WHERE profile_id = ? AND classifier_fp IN (${placeholders})
+         GROUP BY domain
+         ORDER BY learned_at DESC, domain ASC
+         LIMIT ?`
+      )
+      .bind(profileId, ...fps, limit)
+      .all<{ domain: string; verdict: StoredVerdict; learned_at: number }>();
+    return results || [];
+  }
+
+  /** Total distinct learned domains across the current filtering sources. */
+  async countLearned(profileId: string, classifierFps: string[]): Promise<number> {
+    const fps = [...new Set(classifierFps.filter(Boolean))];
+    if (!fps.length) return 0;
+    const placeholders = fps.map(() => "?").join(", ");
+    const row = await this.db
+      .prepare(
+        `SELECT COUNT(DISTINCT domain) AS total FROM domain_learned_verdicts
+         WHERE profile_id = ? AND classifier_fp IN (${placeholders})`
+      )
+      .bind(profileId, ...fps)
+      .first<{ total: number }>();
+    return Number(row?.total || 0);
+  }
+
   async deleteLearnedForProfile(profileId: string): Promise<void> {
     await this.db.prepare("DELETE FROM domain_learned_verdicts WHERE profile_id = ?").bind(profileId).run();
   }

@@ -29,7 +29,10 @@ import {
   canSaveDomainDecision,
   completeDomainDecisionTest,
   createDomainDecisionUiState,
+  decisionActions,
+  decisionReasonKey,
   failDomainDecisionTest,
+  filterRecentLearned,
   setDomainDecisionInput,
 } from "../utils/domainDecisionUi";
 
@@ -49,7 +52,7 @@ function verdictLabel(t: (key: string, fallback: string) => string, value: strin
 }
 
 export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileId, settingsOnly = false }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [config, setConfig] = useState<DomainDecisionConfig | null>(null);
   const [configLoading, setConfigLoading] = useState(true);
   const [configError, setConfigError] = useState<string | null>(null);
@@ -61,6 +64,7 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
   const [ui, setUi] = useState(createDomainDecisionUiState);
   const [preview, setPreview] = useState<DomainDecisionPreview | null>(null);
   const [savingOverride, setSavingOverride] = useState(false);
+  const [removingOverride, setRemovingOverride] = useState<string | null>(null);
 
   const loadConfig = useCallback(async () => {
     setConfigLoading(true);
@@ -145,6 +149,30 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
     }
   };
 
+  const removeOverrideRow = async (domain: string) => {
+    setRemovingOverride(domain);
+    try {
+      await resetDomainDecisionOverride(profileId, domain);
+      if (preview && preview.hostname === domain) {
+        setPreview(await testDomainDecision(profileId, domain));
+      }
+      await loadConfig();
+    } catch (e: unknown) {
+      setConfigError(e instanceof Error ? e.message : t("rules.decision.resetFailed", "Failed to restore automatic decision"));
+    } finally {
+      setRemovingOverride(null);
+    }
+  };
+
+  const recentLearned = useMemo(
+    () => filterRecentLearned(config?.learned ?? [], ui.input),
+    [config, ui.input]
+  );
+  const actions = preview ? decisionActions(preview) : null;
+  const unknownPolicyLabel = preview
+    ? unknownPolicyOptions(t).find((option) => option.value === preview.unknown_policy)?.label ?? preview.unknown_policy
+    : "";
+
   const pathLabel = useMemo(() => {
     if (!preview) return "";
     return t(`rules.decision.path.${preview.resolution_path}`, preview.resolution_path);
@@ -221,25 +249,24 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
 
   return (
     <Card elevation={Elevation.ONE} className="mb-8 p-6">
-      <h2 className="bp6-heading m-0 mb-2">{t("rules.decision.title", "Test a domain first")}</h2>
+      <h2 className="bp6-heading m-0 mb-2">{t("rules.decision.title", "Domain decision lookup")}</h2>
       <p className="bp6-text-muted mt-0 mb-4">
         {t(
           "rules.decision.subtitle",
-          "Paste a domain or full URL, then test. Filtering uses the hostname only; URL paths are ignored."
+          "Check whether a domain is currently blocked or allowed, and why. If you disagree, change it right here."
         )}
       </p>
 
       <form
-        className="flex flex-col md:flex-row gap-3 items-stretch md:items-end"
+        className="flex! flex-col! md:flex-row! md:flex-nowrap! gap-3 items-stretch md:items-end"
         onSubmit={(e) => {
           e.preventDefault();
           void runTest();
         }}
       >
         <FormGroup
-          className="flex-1 mb-0"
+          className="flex-1 min-w-0 mb-0"
           label={t("rules.decision.inputLabel", "Domain or URL")}
-          helperText={t("rules.decision.hostnameScope", "Only the hostname is stored. Paths, queries, and fragments are discarded.")}
         >
           <InputGroup
             size="large"
@@ -252,49 +279,118 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
           />
         </FormGroup>
         <Button
+          className="shrink-0"
           type="submit"
           size="large"
           intent={Intent.PRIMARY}
           icon={<Search size={16} />}
           loading={ui.phase === "testing"}
           disabled={!ui.input.trim() || ui.phase === "testing"}
-          text={t("rules.decision.test", "Test")}
+          text={t("rules.decision.search", "Look up")}
         />
       </form>
+      <p className="bp6-text-muted text-sm mt-2 mb-0">
+        {t("rules.decision.hostnameScope", "Only the domain part counts; paths are ignored. Typing also filters the recently learned list below.")}
+      </p>
 
-      {ui.phase === "empty" && (
-        <Callout className="mt-4" title={t("rules.decision.emptyTitle", "No domain tested yet")}>
-          {t("rules.decision.emptyDesc", "Enter a domain or URL, then click Test. Testing does not save a manual rule.")}
+      {configError && (
+        <Callout intent={Intent.DANGER} className="mt-4">
+          {configError}
         </Callout>
       )}
 
       {ui.phase === "testing" && (
         <div className="mt-4 flex items-center gap-2">
           <Spinner size={16} />
-          <span>{t("rules.decision.testing", "Testing hostname...")}</span>
+          <span>{t("rules.decision.testing", "Looking up...")}</span>
         </div>
       )}
 
       {ui.phase === "error" && (
-        <Callout intent={Intent.DANGER} className="mt-4" title={t("rules.decision.errorTitle", "Test failed")}>
+        <Callout intent={Intent.DANGER} className="mt-4" title={t("rules.decision.errorTitle", "Lookup failed")}>
           {ui.error}
         </Callout>
       )}
 
-      {ui.phase === "result" && preview && (
+      {ui.phase === "result" && preview && actions && (
         <div className="mt-4 grid gap-3">
-          <Callout intent={Intent.PRIMARY} title={t("rules.decision.resultTitle", "Test result")}>
-            <div className="grid gap-1 text-sm">
-              <div>
-                {t("rules.decision.hostname", "Hostname")}: <strong>{preview.hostname}</strong>
-              </div>
-              {preview.discarded_path && (
-                <div>{t("rules.decision.pathDiscarded", "URL path, query, or fragment was discarded.")}</div>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-lg font-medium">{preview.hostname}</span>
+            <Tag
+              size="large"
+              intent={
+                preview.effective_action === "BLOCK"
+                  ? Intent.DANGER
+                  : preview.effective_action === "ALLOW"
+                    ? Intent.SUCCESS
+                    : Intent.WARNING
+              }
+            >
+              {verdictLabel(t, preview.effective_action)}
+            </Tag>
+          </div>
+          <p className="m-0">
+            {t(decisionReasonKey(preview.resolution_path), "")}
+            {preview.resolution_path === "unknown_policy" || preview.resolution_path === "unavailable"
+              ? ` ${t("rules.decision.reasonNoAnswerPolicy", "Current setting:")} ${unknownPolicyLabel}`
+              : ""}
+            {preview.discarded_path ? ` ${t("rules.decision.pathDiscarded", "The URL path was ignored.")}` : ""}
+          </p>
+
+          {preview.custom_rule && (
+            <Callout intent={preview.custom_rule_conflict ? Intent.WARNING : Intent.NONE}>
+              {t(
+                "rules.decision.customRuleWins",
+                "A custom rule below matches this domain and wins over the settings here. Change that rule to change the result."
+              )}{" "}
+              <Tag>{preview.custom_rule.type}</Tag> {preview.custom_rule.pattern}
+            </Callout>
+          )}
+
+          {!preview.feature_enabled && (
+            <Callout intent={Intent.WARNING}>
+              {t("rules.decision.featureOff", "Domain decisions are off for this profile, so this lookup does not change live DNS behavior.")}
+            </Callout>
+          )}
+
+          {(actions.forceBlock || actions.forceAllow || actions.restoreAutomatic) && (
+            <div className="flex flex-wrap gap-2">
+              {actions.forceBlock && (
+                <Button
+                  intent={Intent.DANGER}
+                  loading={savingOverride}
+                  disabled={!canSaveDomainDecision(ui)}
+                  onClick={() => void saveOverride("BLOCK")}
+                  text={t("rules.decision.forceBlock", "Force block")}
+                />
               )}
+              {actions.forceAllow && (
+                <Button
+                  intent={Intent.SUCCESS}
+                  loading={savingOverride}
+                  disabled={!canSaveDomainDecision(ui)}
+                  onClick={() => void saveOverride("ALLOW")}
+                  text={t("rules.decision.forceAllow", "Force allow")}
+                />
+              )}
+              {actions.restoreAutomatic && (
+                <Button
+                  loading={savingOverride}
+                  disabled={!canSaveDomainDecision(ui)}
+                  onClick={() => void restoreAutomatic()}
+                  text={t("rules.decision.restoreAutomatic", "Restore automatic")}
+                />
+              )}
+            </div>
+          )}
+
+          <details className="text-sm">
+            <summary className="cursor-pointer bp6-text-muted">{t("rules.decision.details", "Details")}</summary>
+            <div className="grid gap-1 mt-2">
               <div>
-                {t("rules.decision.observed", "Classifier observation")}:{" "}
+                {t("rules.decision.observed", "DNS filtering just said")}:{" "}
                 {preview.observed_status === "unavailable"
-                  ? t("rules.decision.observedUnavailable", "Unavailable or unknown")
+                  ? t("rules.decision.observedUnavailable", "No answer")
                   : verdictLabel(t, preview.observed?.verdict)}
                 {preview.observed?.reliability
                   ? ` (${t("rules.decision.reliability", "reliability")}: ${preview.observed.reliability})`
@@ -307,73 +403,61 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
                 {t("rules.decision.override", "Manual override")}: {verdictLabel(t, preview.manual_override)}
               </div>
               <div>
-                {t("rules.decision.effective", "Effective system action")}: {verdictLabel(t, preview.effective_action)}
-              </div>
-              <div>
-                {t("rules.decision.resolutionPath", "Resolution path")}: {pathLabel}
+                {t("rules.decision.resolutionPath", "How it was decided")}: {pathLabel}
               </div>
             </div>
-          </Callout>
-
-          {preview.custom_rule && (
-            <Callout intent={preview.custom_rule_conflict ? Intent.WARNING : Intent.NONE}>
-              {t(
-                "rules.decision.customRuleWins",
-                "An existing custom rule matches this hostname and keeps precedence over domain-decision overrides."
-              )}{" "}
-              <Tag>{preview.custom_rule.type}</Tag> {preview.custom_rule.pattern}
-            </Callout>
-          )}
-
-          {!preview.feature_enabled && (
-            <Callout intent={Intent.WARNING}>
-              {t("rules.decision.featureOff", "Domain decisions are disabled. Live DNS still uses the previous profile behavior.")}
-            </Callout>
-          )}
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              intent={Intent.DANGER}
-              loading={savingOverride}
-              disabled={!canSaveDomainDecision(ui)}
-              onClick={() => void saveOverride("BLOCK")}
-              text={t("rules.decision.forceBlock", "Force block")}
-            />
-            <Button
-              intent={Intent.SUCCESS}
-              loading={savingOverride}
-              disabled={!canSaveDomainDecision(ui)}
-              onClick={() => void saveOverride("ALLOW")}
-              text={t("rules.decision.forceAllow", "Force allow")}
-            />
-            <Button
-              loading={savingOverride}
-              disabled={!canSaveDomainDecision(ui)}
-              onClick={() => void restoreAutomatic()}
-              text={t("rules.decision.restoreAutomatic", "Restore automatic")}
-            />
-          </div>
+          </details>
         </div>
       )}
 
-      {config && (config.overrides.length > 0 || config.learned.length > 0) && (
+      {config && config.overrides.length > 0 && (
         <div className="mt-6 grid gap-2 text-sm">
-          <div className="font-medium">{t("rules.decision.savedTitle", "Saved decisions")}</div>
-          {config.overrides.length === 0 && config.learned.length === 0 ? (
-            <div className="bp6-text-muted">{t("rules.decision.savedEmpty", "No saved hostname decisions yet.")}</div>
+          <div className="font-medium">{t("rules.decision.overridesTitle", "Manually set by you")}</div>
+          {config.overrides.map((row) => (
+            <div key={`o-${row.domain}`} className="flex flex-wrap items-center gap-2">
+              <span className="flex-1 min-w-40">{row.domain}</span>
+              <Tag intent={row.verdict === "BLOCK" ? Intent.DANGER : Intent.SUCCESS}>
+                {verdictLabel(t, row.verdict)}
+              </Tag>
+              <Button
+                size="small"
+                loading={removingOverride === row.domain}
+                onClick={() => void removeOverrideRow(row.domain)}
+                text={t("rules.decision.restoreAutomatic", "Restore automatic")}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {config && (
+        <div className="mt-6 grid gap-2 text-sm">
+          <div className="font-medium">
+            {t("rules.decision.recentLearnedTitle", "Recently learned")}
+            <span className="bp6-text-muted font-normal">
+              {" · "}
+              {t("rules.decision.learnedTotal", "{{count}} learned in total", { count: config.learned_total })}
+              {config.learned_total > 20
+                ? ` · ${t("rules.decision.recentLearnedOnly", "list shows at most the latest {{count}}", { count: 20 })}`
+                : ""}
+            </span>
+          </div>
+          {config.learned_total === 0 ? (
+            <div className="bp6-text-muted">{t("rules.decision.recentLearnedEmpty", "Nothing learned yet.")}</div>
+          ) : recentLearned.length === 0 ? (
+            <div className="bp6-text-muted">
+              {t("rules.decision.recentLearnedNoMatch", "No match in the recently learned list. Press Look up to check any domain.")}
+            </div>
           ) : (
-            <ul className="m-0 pl-4">
-              {config.overrides.map((row) => (
-                <li key={`o-${row.domain}`}>
-                  {row.domain} — {t("rules.decision.override", "Manual override")}: {verdictLabel(t, row.verdict)}
-                </li>
-              ))}
-              {config.learned.map((row) => (
-                <li key={`l-${row.domain}`}>
-                  {row.domain} — {t("rules.decision.learned", "Learned verdict")}: {verdictLabel(t, row.verdict)}
-                </li>
-              ))}
-            </ul>
+            recentLearned.map((row) => (
+              <div key={`l-${row.domain}`} className="flex flex-wrap items-center gap-2">
+                <span className="flex-1 min-w-40">{row.domain}</span>
+                <Tag intent={row.verdict === "BLOCK" ? Intent.DANGER : Intent.SUCCESS}>
+                  {verdictLabel(t, row.verdict)}
+                </Tag>
+                <span className="bp6-text-muted">{new Date(row.learned_at * 1000).toLocaleString(i18n.language)}</span>
+              </div>
+            ))
           )}
         </div>
       )}

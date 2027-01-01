@@ -535,6 +535,43 @@ async function main() {
     console.log("   ✓ unauthenticated, cross-owner, and CSRF requests are denied");
   }
 
+  // Lookup card API: recent 20 learned + real total, not a 500-row dump
+  {
+    const model = new DomainDecisionModel(db);
+    const fp = await fingerprintClassifierConfig(CLASSIFIER);
+    const before = await model.countLearned("profA", [fp]);
+    const base = Math.floor(Date.now() / 1000) + 10_000;
+    for (let i = 0; i < 25; i++) {
+      db.rawDb.prepare(
+        "INSERT OR REPLACE INTO domain_learned_verdicts (profile_id, classifier_fp, domain, verdict, learned_at) VALUES (?, ?, ?, ?, ?)"
+      ).run("profA", fp, `recent-${i}.test`, i % 2 ? "ALLOW" : "BLOCK", base + i);
+    }
+    // A stale source that is no longer configured must not inflate the total.
+    const staleFp = await fingerprintClassifierConfig(CLASSIFIER_B);
+    db.rawDb.prepare(
+      "INSERT OR REPLACE INTO domain_learned_verdicts (profile_id, classifier_fp, domain, verdict, learned_at) VALUES (?, ?, ?, ?, ?)"
+    ).run("profA", staleFp, "stale-source.test", "BLOCK", base + 999);
+
+    const env = { DB: db, ASSETS: null } as unknown as Env;
+    const user: User = { id: "userA", username: "userA", role: "user" };
+    const res = await handleProfilesRequest(
+      new Request("https://admin.example.test/api/profiles/profA/domain-decisions"),
+      env,
+      user,
+      ctx
+    );
+    assert.equal(res.status, 200);
+    const body = await res.json() as {
+      learned: Array<{ domain: string; verdict: string; learned_at: number }>;
+      learned_total: number;
+    };
+    assert.equal(body.learned.length, 20, "only the most recent 20 learned domains are returned");
+    assert.equal(body.learned[0].domain, "recent-24.test", "newest learned first");
+    assert.equal(body.learned_total, before + 25, "learned_total is the real distinct count");
+    assert.ok(!body.learned.some((row) => row.domain === "stale-source.test"));
+    console.log("   ✓ lookup API returns recent 20 learned plus real total");
+  }
+
   // Store error fail closed
   {
     const broken = {

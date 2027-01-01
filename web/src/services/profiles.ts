@@ -381,7 +381,10 @@ export interface DomainDecisionConfig {
   classifier_configured: boolean;
   classifier_url: string;
   overrides: Array<{ domain: string; verdict: "BLOCK" | "ALLOW"; updated_at: number }>;
+  /** Most recent learned verdicts only (API caps this at 20). */
   learned: Array<{ domain: string; verdict: "BLOCK" | "ALLOW"; learned_at: number }>;
+  /** Real total of distinct learned domains, not the recent list length. */
+  learned_total: number;
 }
 
 export interface DomainDecisionPreview {

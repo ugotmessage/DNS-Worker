@@ -11,6 +11,7 @@ import {
   readDomainDecisionSettings
 } from "../../lib/domainDecisions/settings";
 import { invalidateLearnedForSettings, sanitizePersistedDomainDecisions } from "../../lib/nextdnsFailover/persist";
+import { resolvedEndpoints } from "../../lib/nextdnsFailover/settings";
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -56,10 +57,15 @@ export async function handleProfileDomainDecisionsRequest(
 
   if (!action && request.method === "GET") {
     try {
-      const fp = feature.classifier_url ? await fingerprintClassifierConfig(feature.classifier_url) : "";
-      const [overrides, learned] = await Promise.all([
+      const sourceUrls = [...new Set([
+        ...resolvedEndpoints(settings).map((endpoint) => endpoint.url),
+        ...(feature.classifier_url ? [feature.classifier_url] : [])
+      ])];
+      const fps = await Promise.all(sourceUrls.map((url) => fingerprintClassifierConfig(url)));
+      const [overrides, learned, learnedTotal] = await Promise.all([
         model.listOverrides(profileId),
-        fp ? model.listLearned(profileId, fp) : Promise.resolve([])
+        model.listRecentLearned(profileId, fps, 20),
+        model.countLearned(profileId, fps)
       ]);
       return json({
         enabled: feature.enabled,
@@ -68,7 +74,9 @@ export async function handleProfileDomainDecisionsRequest(
         classifier_configured: Boolean(feature.classifier_url),
         classifier_url: feature.classifier_url || "",
         overrides: overrides.map((row) => ({ domain: row.domain, verdict: row.verdict, updated_at: row.updated_at })),
-        learned: learned.map((row) => ({ domain: row.domain, verdict: row.verdict, learned_at: row.learned_at }))
+        // Recent 20 only; learned_total is the real distinct-domain count.
+        learned: learned.map((row) => ({ domain: row.domain, verdict: row.verdict, learned_at: row.learned_at })),
+        learned_total: learnedTotal
       });
     } catch {
       return json({ error: "authorization_store_unavailable" }, 503);
