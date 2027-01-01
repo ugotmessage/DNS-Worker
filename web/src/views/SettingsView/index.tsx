@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type {  Profile, ProfileSettings, SettingsViewProps, TestResponse  } from "./types";
 import { SettingsHeader } from "./components/SettingsHeader";
+import { NextDnsFailoverCard } from "./components/NextDnsFailoverCard";
 import { UpstreamCard } from "./components/UpstreamCard";
 import { DefaultPolicyCard } from "./components/DefaultPolicyCard";
 import { LogRetentionCard } from "./components/LogRetentionCard";
@@ -161,7 +162,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
     const currentSeq = ++saveSeqRef.current;
     setSaving(true);
     try {
-      await executeWithTimeout(updateProfileSettings(profileId, settingsToSave as any), 10000);
+      // Domain decisions are saved through their own settings endpoints. Omit
+      // the older copy held by this view when saving other profile settings.
+      const ordinarySettings = { ...settingsToSave };
+      delete ordinarySettings.domain_decisions;
+      await executeWithTimeout(updateProfileSettings(profileId, ordinarySettings as any), 10000);
       if (currentSeq === saveSeqRef.current) {
         lastConfirmedSettingsRef.current = cloneSettings(settingsToSave);
         toasterRef?.current?.show({
@@ -325,6 +330,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
         <TtlOverrideCard settings={settings} setSettings={handleSettingsChange} />
         <PauseFilteringCard settings={settings} setSettings={handleSettingsChange} />
       </div>
+
+      <NextDnsFailoverCard key={profileId} profileId={profileId} />
 
       <DnsTestCard
         testInput={testInput}

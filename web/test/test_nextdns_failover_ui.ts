@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { hostnameOnly, validateFailoverDraft, type FailoverDraft } from "../src/views/RulesView/utils/nextdnsFailoverUi";
+import { hostnameOnly, validateFailoverDraft, type FailoverDraft } from "../src/views/SettingsView/utils/nextdnsFailoverUi";
 
 function baseDraft(extra: Partial<FailoverDraft> = {}): FailoverDraft {
   return {
