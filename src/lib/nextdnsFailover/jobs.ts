@@ -13,6 +13,10 @@ import {
 } from "./settings";
 import { flushTelegramOutbox, queueTelegramAlert } from "./telegram";
 import { taipeiMonthKey } from "../nextdnsQuota";
+import { DnsRegistryModel } from "../../models/dnsRegistry";
+import { runRegistryHealthCheck } from "../dnsRegistry/health";
+import { referencesForEntry } from "../dnsRegistry/sync";
+import { fingerprintClassifierConfig } from "../domainDecisions/fingerprint";
 
 function parseSettings(raw: string): ProfileSettings | null {
   try {
@@ -24,15 +28,21 @@ function parseSettings(raw: string): ProfileSettings | null {
 
 export async function runNextDnsFailoverJobs(env: Env): Promise<void> {
   const db = env.DB;
-  const { results } = await db.prepare("SELECT id, settings FROM profiles").all<{ id: string; settings: string }>();
+  const { results } = await db.prepare("SELECT id, owner_id, settings FROM profiles").all<{ id: string; owner_id: string; settings: string }>();
   const profiles = results || [];
   for (const profile of profiles) {
     try {
-      await runProfileFailoverJob(env, profile.id, parseSettings(profile.settings));
+      await runProfileFailoverJob(env, profile.id, parseSettings(profile.settings), profile.owner_id);
     } catch (err) {
       console.error("[NextDNS failover] profile job failed");
       void err;
     }
+  }
+  try {
+    await runRegistryHealthJobs(env);
+  } catch (err) {
+    console.error("[DNS registry] health jobs failed");
+    void err;
   }
   try {
     await flushTelegramOutbox(db);
@@ -41,7 +51,7 @@ export async function runNextDnsFailoverJobs(env: Env): Promise<void> {
   }
 }
 
-export async function runProfileFailoverJob(env: Env, profileId: string, settings: ProfileSettings | null): Promise<void> {
+export async function runProfileFailoverJob(env: Env, profileId: string, settings: ProfileSettings | null, ownerId?: string): Promise<void> {
   if (!settings) return;
   const failover = readFailoverSettings(settings);
   if (!healthChecksEnabled(failover) || !failover.health) return;
@@ -57,6 +67,28 @@ export async function runProfileFailoverJob(env: Env, profileId: string, setting
     const row = await model.getHealth(profileId, endpoint.id);
     const due = !row?.last_check_at || now - row.last_check_at >= interval;
     if (!due) continue;
+    // Registry entries are probed once per DNS, not once per profile:
+    // reuse a fresh registry-level result instead of probing again.
+    if (ownerId) {
+      const registryEntry = await new DnsRegistryModel(env.DB).getById(ownerId, endpoint.id).catch(() => null);
+      if (registryEntry?.last_check_at && now - registryEntry.last_check_at < interval) {
+        await model.upsertHealth({
+          profile_id: profileId,
+          endpoint_id: endpoint.id,
+          classifier_fp: await fingerprintClassifierConfig(endpoint.url),
+          status: (["healthy", "filter_failed", "unavailable", "disabled"].includes(registryEntry.health_status)
+            ? registryEntry.health_status
+            : "unknown") as never,
+          last_check_at: registryEntry.last_check_at,
+          last_success_at: registryEntry.last_success_at,
+          consecutive_failures: registryEntry.consecutive_failures,
+          consecutive_successes: registryEntry.consecutive_successes,
+          last_reason: registryEntry.last_reason,
+          updated_at: now
+        });
+        continue;
+      }
+    }
     const lockKey = `health:${profileId}:${endpoint.id}`;
     const locked = await model.acquireLock(lockKey, owner, now, JOB_LOCK_TTL_SEC);
     if (!locked) continue;
@@ -67,6 +99,19 @@ export async function runProfileFailoverJob(env: Env, profileId: string, setting
         endpoint,
         health: failover.health
       });
+      if (ownerId) {
+        const row = await model.getHealth(profileId, endpoint.id);
+        if (row) {
+          await new DnsRegistryModel(env.DB).recordHealth(ownerId, endpoint.id, {
+            status: row.status,
+            last_check_at: row.last_check_at || now,
+            last_success_at: row.last_success_at,
+            consecutive_failures: row.consecutive_failures,
+            consecutive_successes: row.consecutive_successes,
+            last_reason: row.last_reason
+          }).catch(() => {});
+        }
+      }
       if (result.changed) {
         await queueTelegramAlert({
           db: env.DB,
@@ -162,4 +207,52 @@ export function endpointNeedsCheck(
   now = failoverNowSec()
 ): boolean {
   return !lastCheckAt || now - lastCheckAt >= intervalSec;
+}
+
+/**
+ * Periodic health checks for registry entries not covered by a profile
+ * failover job (general DNS, unreferenced entries). NextDNS teachers are
+ * normally probed through their profiles and mirrored back; this pass
+ * only fills gaps so each entry is still probed once per interval.
+ */
+export async function runRegistryHealthJobs(env: Env): Promise<void> {
+  const db = env.DB;
+  const { results } = await db
+    .prepare("SELECT * FROM dns_registry WHERE enabled = 1")
+    .all<Record<string, unknown>>()
+    .catch(() => ({ results: [] as Record<string, unknown>[] }));
+  const model = new DnsRegistryModel(db);
+  const now = failoverNowSec();
+  for (const raw of results || []) {
+    const entry = {
+      id: String(raw.id),
+      owner_id: String(raw.owner_id),
+      name: String(raw.name),
+      url: String(raw.url),
+      normalized_url: String(raw.normalized_url),
+      kind: String(raw.kind) as never,
+      account_group: String(raw.account_group || "default"),
+      enabled: Number(raw.enabled) !== 0,
+      health_status: String(raw.health_status || "unknown"),
+      last_check_at: raw.last_check_at == null ? null : Number(raw.last_check_at),
+      last_success_at: raw.last_success_at == null ? null : Number(raw.last_success_at),
+      consecutive_failures: Number(raw.consecutive_failures || 0),
+      consecutive_successes: Number(raw.consecutive_successes || 0),
+      last_reason: (raw.last_reason as string) || null,
+      created_at: Number(raw.created_at || 0),
+      updated_at: Number(raw.updated_at || 0)
+    };
+    const groups = await model.listGroups(entry.owner_id).catch(() => []);
+    const group = groups.find((g) => g.account_group === entry.account_group);
+    const interval = entry.kind === "nextdns"
+      ? (group?.backup_interval_sec || 3600)
+      : 3600;
+    if (entry.last_check_at && now - entry.last_check_at < interval) continue;
+    const references = await referencesForEntry(db, entry.owner_id, entry.id, entry.url).catch(() => []);
+    await runRegistryHealthCheck({
+      db,
+      entry,
+      quotaProfileId: references[0]?.profile_id
+    }).catch(() => null);
+  }
 }

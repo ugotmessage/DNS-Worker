@@ -67,9 +67,11 @@ export async function flushTelegramOutbox(db: D1Database, profileId?: string): P
   const due = await model.listDueTelegram(now, 20);
   for (const row of due) {
     if (profileId && row.profile_id !== profileId) continue;
-    const token = await model.getTelegramToken(row.profile_id);
-    // Chat ID lives in profile settings; callers persist it before flushing.
-    const chatId = await readChatId(db, row.profile_id);
+    // Owner-level registry Telegram is the source of truth; per-profile
+    // token/chat remain as legacy fallback for unmigrated profiles.
+    const ownerTelegram = await readOwnerTelegram(db, row.profile_id);
+    const token = ownerTelegram?.token || await model.getTelegramToken(row.profile_id);
+    const chatId = ownerTelegram?.chatId || await readChatId(db, row.profile_id);
     if (!token || !chatId) {
       await model.markTelegramAttempt(row.id, row.attempts + 1, now + TELEGRAM_RETRY_BASE_SEC, "telegram_not_configured");
       continue;
@@ -100,5 +102,23 @@ async function readChatId(db: D1Database, profileId: string): Promise<string> {
     return typeof telegram.chat_id === "string" ? telegram.chat_id.trim() : "";
   } catch {
     return "";
+  }
+}
+
+async function readOwnerTelegram(
+  db: D1Database,
+  profileId: string
+): Promise<{ token: string; chatId: string } | null> {
+  try {
+    const row = await db.prepare(
+      `SELECT t.enabled, t.chat_id, t.bot_token
+         FROM dns_registry_telegram t
+         JOIN profiles p ON p.owner_id = t.owner_id
+        WHERE p.id = ?`
+    ).bind(profileId).first<{ enabled: number; chat_id: string; bot_token: string | null }>();
+    if (!row || row.enabled === 0 || !row.bot_token || !row.chat_id) return null;
+    return { token: row.bot_token, chatId: row.chat_id };
+  } catch {
+    return null;
   }
 }
