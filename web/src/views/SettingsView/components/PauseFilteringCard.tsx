@@ -115,6 +115,7 @@ export const PauseFilteringCard: React.FC<PauseFilteringCardProps> = ({
           )}
           <Switch
             className="m-0"
+            aria-label={t("settings.pauseFilteringTitle", "Pause Filtering")}
             checked={isActivelyPaused}
             onChange={(e) => handleToggle((e.target as HTMLInputElement).checked)}
           />

@@ -73,6 +73,7 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
           {t("dnsManagement.noTeachers", "No teacher referenced. Unknown domains follow the default policy.")}
         </Callout>
       )}
+      <div className="text-sm font-medium">{t("dnsManagement.teacherOrder", "Teacher order")}</div>
       <div className="grid gap-2">
         {refs.teacher_ids.map((id, index) => {
           const entry = allRegistryEntries(registry).find((e) => e.id === id);
@@ -138,16 +139,6 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
           label={t("dnsManagement.learning", "Learn teacher verdicts locally")}
           onChange={(e) => updateDecisions({ learning_enabled: e.currentTarget.checked })}
         />
-        <FormGroup label={t("dnsManagement.unknownPolicy", "When the teacher has no answer")}>
-          <HTMLSelect
-            value={decisions.unknown_policy || "BLOCK"}
-            options={[
-              { label: t("dnsManagement.unknownBlock", "Block locally"), value: "BLOCK" },
-              { label: t("dnsManagement.unknownFail", "Fail closed (SERVFAIL)"), value: "FAIL" }
-            ]}
-            onChange={(e) => updateDecisions({ unknown_policy: e.target.value })}
-          />
-        </FormGroup>
       </div>
     </div>
   );

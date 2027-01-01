@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { Card, Spinner, Intent } from "@blueprintjs/core";
+import { Card, Spinner, Intent, FormGroup, InputGroup } from "@blueprintjs/core";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
@@ -18,6 +18,8 @@ import { TtlOverrideCard } from "./components/TtlOverrideCard";
 import { PauseFilteringCard } from "./components/PauseFilteringCard";
 import { DnsTestCard } from "./components/DnsTestCard";
 import { ProfileDangerZone } from "./components/ProfileDangerZone";
+import { blockModeLabel, unknownPolicyLabel } from "./components/flowLabels";
+import { useLogRetentionOptions } from "./hooks";
 import { PAGE_CONTAINER_STANDARD } from "../../constants/layout";
 import {
   getProfileDetails,
@@ -40,6 +42,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
   const [registry, setRegistry] = useState<DnsRegistryView | null>(null);
   const [selectedNode, setSelectedNode] = useState<FlowNodeId>("teacher");
   const { t } = useTranslation();
+  const logRetentionOptions = useLogRetentionOptions(
+    currentUser?.role === "admin",
+    currentUser?.max_log_retention_days ?? (currentUser?.role === "admin" ? 30 : 7)
+  );
 
   useEffect(() => {
     onSavingChange?.(saving);
@@ -372,15 +378,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
   const defaultPolicyLabel = settings.default_policy === "BLOCK"
     ? t("settings.blockAll", "Block all queries")
     : t("settings.allowAll", "Allow all queries");
-  const unknownLabel = unknownPolicy === "FAIL"
-    ? t("dnsManagement.unknownFail", "Fail closed (SERVFAIL)")
-    : t("dnsManagement.unknownBlock", "Block locally");
+  const unknownLabel = unknownPolicyLabel(t, unknownPolicy);
 
+  // Naming rule for the whole flow: node title == panel heading, summary
+  // field name == control label inside the panel, summary value == the
+  // exact option text. No raw enum values in summaries.
+  const logRetentionLabel =
+    logRetentionOptions.find((option) => option.value === settings.log_retention_days)?.label ||
+    `${settings.log_retention_days} ${t("settings.daysUnit", "Days")}`;
   const flowNodes: FlowNode[] = [
     {
       id: "query",
       title: t("dnsManagement.flowQuery", "Query arrives"),
-      summary: profile?.name || profileId
+      summary: `${t("dnsManagement.profileName", "Profile name")}: ${profile?.name || profileId}`
     },
     {
       id: "cache",
@@ -390,51 +400,59 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
     {
       id: "rules",
       title: t("dnsManagement.flowRules", "Local rules & lists"),
-      summary: pauseActive
-        ? t("dnsManagement.flowPauseActive", "Filtering is paused; queries bypass rules")
-        : t("dnsManagement.flowRulesSummary", "Whitelist, blacklist, external lists, then learned verdicts"),
+      summary: `${t("dnsManagement.flowRulesLink", "Open rules and learned verdicts")} · ${t("dnsManagement.flowFilterLink", "Open external filter lists")} · ${t("settings.pauseFilteringTitle", "Pause Filtering")}: ${onOff(pauseActive)}`,
       status: pauseActive ? { text: t("settings.pauseFilteringTitle", "Pause Filtering"), intent: Intent.WARNING } : undefined
     },
     {
       id: "teacher",
       title: t("dnsManagement.flowTeacher", "NextDNS teacher"),
-      summary: teacherNames.length
-        ? `${teacherNames.join(" → ")} · ${t("dnsManagement.learning", "Learn teacher verdicts locally")}: ${onOff(learningEnabled)} · ${unknownLabel}`
-        : t("dnsManagement.noTeachers", "No teacher referenced. Unknown domains follow the default policy."),
+      summary: `${t("dnsManagement.teacherOrder", "Teacher order")}: ${teacherNames.length ? teacherNames.join(" \u2192 ") : t("dnsManagement.none", "None")} · ${t("dnsManagement.teacherEnabled", "Ask the teacher for unknown domains")}: ${onOff(teacherEnabled)} · ${t("dnsManagement.learning", "Learn teacher verdicts locally")}: ${onOff(learningEnabled)}`,
       status: !teacherEnabled
         ? { text: t("dnsManagement.disabled", "Disabled"), intent: Intent.WARNING }
         : teacherHealth
     },
     {
       id: "allow",
-      title: t("dnsManagement.flowAllow", "Allow resolver"),
-      summary: `${refs.allow_resolver_ids.map(displayName).join(" → ") || "Google → Cloudflare"} · ${t("dnsManagement.generalUpstream", "General upstream")}: ${refs.upstream_id ? displayName(refs.upstream_id) : t("dnsManagement.defaultUpstream", "Default (Cloudflare)")}`
+      title: t("dnsManagement.flowAllow", "Who resolves allowed domains"),
+      summary: `${t("dnsManagement.primaryResolver", "Primary resolver")}: ${refs.allow_resolver_ids[0] ? displayName(refs.allow_resolver_ids[0]) : "Google"} · ${t("dnsManagement.backupResolver", "Backup resolver")}: ${refs.allow_resolver_ids[1] ? displayName(refs.allow_resolver_ids[1]) : t("dnsManagement.none", "None")} · ${t("dnsManagement.generalUpstream", "General upstream")}: ${refs.upstream_id ? displayName(refs.upstream_id) : t("dnsManagement.defaultUpstream", "Default (Cloudflare)")}`
     },
     {
       id: "response",
-      title: t("dnsManagement.flowResponse", "Response"),
-      summary: `ECS ${onOff(Boolean(settings.ecs?.enabled))} · ECH ${onOff(echEnabled)} · TTL ${ttlEnabled}`
+      title: t("dnsManagement.flowResponse", "How the response is adjusted"),
+      summary: `${t("settings.sendEcs", "Send ECS")}: ${onOff(Boolean(settings.ecs?.enabled))} · ${t("settings.enableEch", "Enable ECH Rewrite")}: ${onOff(echEnabled)} · ${t("settings.ttlOverrideTitle", "TTL Override")}: ${t("dnsManagement.ttlEnabledCount", "{{count}} enabled", { count: ttlEnabled })}`
     }
   ];
   const branchNodes: FlowNode[] = [
     {
       id: "block",
-      title: t("dnsManagement.flowBlock", "Block / policy branch"),
-      summary: `${t("settings.defaultPolicyTitle", "Default Policy")}: ${defaultPolicyLabel} · ${settings.block_mode || "NULL_IP"} · ${t("dnsManagement.unknownPolicy", "When the teacher has no answer")}: ${unknownLabel}`
+      title: t("dnsManagement.flowBlock", "When there's no answer or it's blocked"),
+      summary: `${t("settings.onNoMatch", "On No Match")}: ${defaultPolicyLabel} · ${t("settings.blockModeTitle", "Block Response Mode")}: ${blockModeLabel(t, settings.block_mode)} · ${t("dnsManagement.unknownPolicy", "When the teacher has no answer")}: ${unknownLabel}`
     },
     {
       id: "other",
       title: t("dnsManagement.flowOther", "Other settings"),
-      summary: `${t("settings.logRetentionTitle", "Log Retention")}: ${settings.log_retention_days} · ${t("settings.testToolTitle", "Resolution Test Tool")} · ${t("settings.dangerZone", "Danger Zone")}`
+      summary: `${t("settings.retentionDuration", "Duration")}: ${logRetentionLabel} · ${t("settings.localRetentionTitle", "Local Storage & Retention")} · ${t("settings.testToolTitle", "Resolution Test Tool")} · ${t("settings.dangerZone", "Danger Zone")}`
     }
   ];
 
   const selectedPanel = () => {
     switch (selectedNode) {
       case "query":
-        return <p className="bp6-text-muted m-0 text-sm">{t("dnsManagement.flowQueryHelp", "Queries for this profile enter here. Rename or export the profile from the header above.")}</p>;
+        return (
+          <div className="grid gap-4">
+            <FormGroup label={t("dnsManagement.profileName", "Profile name")}>
+              <InputGroup readOnly value={profile?.name || profileId} />
+            </FormGroup>
+            <p className="bp6-text-muted m-0 text-sm">{t("dnsManagement.flowQueryHelp", "Queries for this profile enter here. Rename or export the profile from the header above.")}</p>
+          </div>
+        );
       case "cache":
-        return <p className="bp6-text-muted m-0 text-sm">{t("dnsManagement.flowCacheHelp", "The DNS cache is automatic. Local log storage retention is under Other settings because it does not change DNS answers.")}</p>;
+        return (
+          <div className="grid gap-2">
+            <p className="m-0 text-sm">{t("dnsManagement.flowCacheSummary", "Answered locally when a valid cached verdict exists")}</p>
+            <p className="bp6-text-muted m-0 text-sm">{t("dnsManagement.flowCacheHelp", "The DNS cache is automatic. Local log storage retention is under Other settings because it does not change DNS answers.")}</p>
+          </div>
+        );
       case "rules":
         return (
           <div className="grid gap-4">
@@ -489,7 +507,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
         <p className="bp6-text-muted mb-3 text-sm">{t("dnsManagement.flowHelp", "Select a stage to edit only that stage. Current values are shown on each node.")}</p>
         <QueryFlow nodes={flowNodes} branches={branchNodes} selected={selectedNode} onSelect={setSelectedNode} />
       </section>
-      <Card>{selectedPanel()}</Card>
+      <Card>
+        <h3 data-flow-panel-title className="mb-4 mt-0 text-base font-semibold">
+          {[...flowNodes, ...branchNodes].find((node) => node.id === selectedNode)?.title}
+        </h3>
+        {selectedPanel()}
+      </Card>
     </div>
   );
 };

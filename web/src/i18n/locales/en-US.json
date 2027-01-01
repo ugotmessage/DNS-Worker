@@ -1669,7 +1669,7 @@
       "manageInRegistry": "Manage entries in DNS Management",
       "registryUnavailable": "DNS registry could not be loaded; reference names may be incomplete.",
       "healthDomainsMissing": "Multiple teachers are referenced, but the first teacher account group has no health-check hostnames yet, so automatic failover is not active. Set them under Advanced in DNS Management.",
-      "noTeachers": "No teacher referenced. Unknown domains follow the default policy.",
+      "noTeachers": "No teacher referenced. Unknown domains follow \"On No Match\".",
       "addTeacher": "Add a teacher",
       "selectTeacher": "Select a NextDNS entry…",
       "noMoreTeachers": "No more NextDNS entries — add one in DNS Management",
@@ -1685,7 +1685,7 @@
       "generalUpstreamHelp": "Used for local whitelist passes, paused filtering, and when the teacher is off.",
       "defaultUpstream": "Default (Cloudflare)",
       "flowTitle": "Query flow",
-      "flowHelp": "Select a stage to edit only that stage. Current values are shown on each node.",
+      "flowHelp": "Select a stage to edit only that stage. The panel title matches the node, and summary fields use the exact control names inside.",
       "flowQuery": "Query arrives",
       "flowQueryHelp": "Queries for this profile enter here. Rename or export the profile from the header above.",
       "flowCache": "Cache",
@@ -1697,9 +1697,12 @@
       "flowRulesLink": "Open rules and learned verdicts",
       "flowFilterLink": "Open external filter lists",
       "flowTeacher": "NextDNS teacher",
-      "flowAllow": "Allow resolver",
-      "flowResponse": "Response",
-      "flowBlock": "Block / policy branch",
+      "flowAllow": "Who resolves allowed domains",
+      "flowResponse": "How the response is adjusted",
+      "flowBlock": "When there's no answer or it's blocked",
+      "teacherOrder": "Teacher order",
+      "profileName": "Profile name",
+      "ttlEnabledCount": "{{count}} enabled",
       "flowOther": "Other settings"
   }
 }
