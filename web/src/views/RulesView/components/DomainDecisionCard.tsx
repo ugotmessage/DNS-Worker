@@ -23,6 +23,7 @@ import {
   type DomainDecisionConfig,
   type DomainDecisionPreview,
 } from "../../../services";
+import { unknownPolicyOptions } from "../../SettingsView/components/flowLabels";
 import {
   beginDomainDecisionTest,
   canSaveDomainDecision,
@@ -41,7 +42,7 @@ function verdictLabel(t: (key: string, fallback: string) => string, value: strin
   if (value === "BLOCK") return t("rules.decision.verdictBlock", "Block");
   if (value === "ALLOW") return t("rules.decision.verdictAllow", "Allow");
   if (value === "UNKNOWN") return t("rules.decision.verdictUnknown", "Unknown");
-  if (value === "FAIL") return t("rules.decision.verdictFail", "Fail closed");
+  if (value === "FAIL") return t("rules.decision.verdictFail", "Error (SERVFAIL)");
   if (value === "REDIRECT") return t("rules.decision.verdictRedirect", "Redirect");
   if (value === "UNCHANGED") return t("rules.decision.verdictUnchanged", "Unchanged");
   return t("rules.decision.verdictNone", "None");
@@ -56,7 +57,7 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
   const [enabled, setEnabled] = useState(false);
   const [learningEnabled, setLearningEnabled] = useState(false);
   const [classifierUrl, setClassifierUrl] = useState("");
-  const [unknownPolicy, setUnknownPolicy] = useState<"BLOCK" | "FAIL">("BLOCK");
+  const [unknownPolicy, setUnknownPolicy] = useState<"BLOCK" | "FAIL" | "DEFAULT">("BLOCK");
   const [ui, setUi] = useState(createDomainDecisionUiState);
   const [preview, setPreview] = useState<DomainDecisionPreview | null>(null);
   const [savingOverride, setSavingOverride] = useState(false);
@@ -70,7 +71,7 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
       setEnabled(Boolean(data.enabled));
       setLearningEnabled(Boolean(data.learning_enabled));
       setClassifierUrl(data.classifier_url || "");
-      setUnknownPolicy(data.unknown_policy === "FAIL" ? "FAIL" : "BLOCK");
+      setUnknownPolicy(data.unknown_policy === "FAIL" || data.unknown_policy === "DEFAULT" ? data.unknown_policy : "BLOCK");
     } catch (e: unknown) {
       setConfigError(e instanceof Error ? e.message : t("rules.decision.loadFailed", "Failed to load domain decisions"));
     } finally {
@@ -184,14 +185,20 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
               label={t("rules.decision.enableLearning", "Enable classifier learning")}
               onChange={(e) => setLearningEnabled(e.currentTarget.checked)}
             />
-            <FormGroup label={t("rules.decision.unknownPolicy", "Unknown or unavailable policy")}>
+            <FormGroup
+              label={t("dnsManagement.unknownPolicy", "When DNS filtering has no answer")}
+              helperText={t(
+                "dnsManagement.unknownPolicyHelp",
+                "Block locally answers with a block. Return an error gives no answer and does not allow the query; the device may retry or ask another DNS. Follow the default policy uses the profile default policy; an allowed domain is not learned as allowed, so DNS filtering is asked again next time."
+              )}
+            >
               <HTMLSelect
                 value={unknownPolicy}
-                onChange={(e) => setUnknownPolicy(e.target.value === "FAIL" ? "FAIL" : "BLOCK")}
-                options={[
-                  { label: t("rules.decision.unknownBlock", "Block (default, no silent allow)"), value: "BLOCK" },
-                  { label: t("rules.decision.unknownFail", "Fail closed (SERVFAIL)"), value: "FAIL" },
-                ]}
+                onChange={(e) => setUnknownPolicy(e.target.value as "BLOCK" | "FAIL" | "DEFAULT")}
+                options={unknownPolicyOptions(
+                  t,
+                  config?.default_policy === "BLOCK" ? t("settings.blockAll") : t("settings.allowAll")
+                )}
               />
             </FormGroup>
             <div>

@@ -57,7 +57,7 @@ export const pipelineResolver = {
     action: "PASS",
     reason?: string,
     track?: (name: string) => void,
-    opts?: { timeoutMs?: number; suppressFailureLog?: boolean }
+    opts?: { timeoutMs?: number; suppressFailureLog?: boolean; cacheResult?: boolean }
   ): Promise<ResolutionResult> {
     const rawUpstreamUrl =
       settings.upstream[0] || getDefaultUpstreamUrl(context.env);
@@ -135,7 +135,8 @@ export const pipelineResolver = {
         minTTL,
         rawUpstreamUrl,
         ecs,
-        upstreamProtocol
+        upstreamProtocol,
+        opts?.cacheResult ?? true
       );
 
       track?.("post_process");

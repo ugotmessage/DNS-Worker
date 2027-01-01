@@ -43,6 +43,12 @@ export async function applyDomainDecisions(
   if (!decision) return null;
   track("domain_decision");
 
+  // "No answer" paths (unknown_policy/unavailable) are distinct from a
+  // real filtering verdict; log them as such so a default-policy allow or
+  // block is never mistaken for DNS filtering saying allow/block.
+  const noAnswer = decision.path === "unknown_policy" || decision.path === "unavailable";
+  const viaDefaultPolicy = noAnswer && settings.domain_decisions?.unknown_policy === "DEFAULT";
+
   if (decision.action === "BLOCK") {
     return pipelineResolver.block(
       request,
@@ -50,7 +56,7 @@ export async function applyDomainDecisions(
       context,
       settings,
       "BLOCK",
-      "Domain Decision",
+      viaDefaultPolicy ? "DNS filtering no answer; default policy block" : "Domain Decision",
       undefined,
       undefined,
       track
@@ -67,7 +73,12 @@ export async function applyDomainDecisions(
     };
   }
 
-  return resolveAllowWithFailover(request, query, context, settings, track);
+  // A default-policy allow must not be cached: a cached answer would be
+  // served before DNS filtering is asked again, bypassing it for the TTL.
+  return resolveAllowWithFailover(request, query, context, settings, track, {
+    skipCache: viaDefaultPolicy,
+    reason: viaDefaultPolicy ? "DNS filtering no answer; default policy allow" : undefined
+  });
 }
 
 /** Total time budget shared by all allow-resolver attempts. */
@@ -100,7 +111,8 @@ export async function resolveAllowWithFailover(
   query: DNSQuery,
   context: Context,
   settings: ProfileSettings,
-  track: (name: string) => void
+  track: (name: string) => void,
+  opts?: { skipCache?: boolean; reason?: string }
 ): Promise<ResolutionResult> {
   const resolveAllow = allowResolverForTests || pipelineResolver.resolve.bind(pipelineResolver);
   const candidates = allowResolverCandidates(settings);
@@ -119,9 +131,11 @@ export async function resolveAllowWithFailover(
       context,
       resolverSettings,
       "PASS",
-      i === 0 ? "Domain Decision Allow" : "Domain Decision Allow (backup resolver)",
+      opts?.reason
+        ? (i === 0 ? opts.reason : `${opts.reason} (backup resolver)`)
+        : (i === 0 ? "Domain Decision Allow" : "Domain Decision Allow (backup resolver)"),
       track,
-      { timeoutMs, suppressFailureLog: !isLast }
+      { timeoutMs, suppressFailureLog: !isLast, cacheResult: !opts?.skipCache }
     );
     last = result;
     if (!isResolverFailure(result) || isLast) return result;

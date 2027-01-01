@@ -18,12 +18,26 @@ export const blockModeLabel = (t: Translate, mode: string | undefined): string =
   return (options.find((option) => option.value === (mode || "NULL_IP")) || options[0]).label;
 };
 
-export const unknownPolicyOptions = (t: Translate) => [
+/**
+ * Options for "when DNS filtering has no answer". The DEFAULT option
+ * carries the profile's current default-policy text so the user sees
+ * what following it means right now; summaries and the select share
+ * this helper, so the wording is identical in both places.
+ */
+export const unknownPolicyOptions = (t: Translate, defaultPolicyLabel: string) => [
   { value: "BLOCK", label: t("dnsManagement.unknownBlock", "Block locally") },
-  { value: "FAIL", label: t("dnsManagement.unknownFail", "Fail closed (SERVFAIL)") }
+  { value: "FAIL", label: t("dnsManagement.unknownFail", "Return an error (SERVFAIL)") },
+  {
+    value: "DEFAULT",
+    label: `${t("dnsManagement.unknownDefault", "Follow the default policy")}${t("dnsManagement.unknownDefaultSuffix", " (currently: {{policy}})").replace("{{policy}}", defaultPolicyLabel)}`
+  }
 ];
 
-export const unknownPolicyLabel = (t: Translate, policy: string | undefined): string => {
-  const options = unknownPolicyOptions(t);
+export const unknownPolicyLabel = (
+  t: Translate,
+  policy: string | undefined,
+  defaultPolicyLabel: string
+): string => {
+  const options = unknownPolicyOptions(t, defaultPolicyLabel);
   return (options.find((option) => option.value === (policy || "BLOCK")) || options[0]).label;
 };

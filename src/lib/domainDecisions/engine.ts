@@ -51,13 +51,30 @@ export interface DomainDecisionPreview {
   custom_rule_conflict: boolean;
   effective_action: "BLOCK" | "ALLOW" | "REDIRECT" | "FAIL" | "UNCHANGED";
   resolution_path: ResolutionPath;
-  unknown_policy: "BLOCK" | "FAIL";
+  unknown_policy: "BLOCK" | "FAIL" | "DEFAULT";
 }
 
 export interface LiveDecision {
   action: "BLOCK" | "ALLOW" | "FAIL";
   path: ResolutionPath;
   persistLearned?: StoredVerdict;
+}
+
+/**
+ * Action when DNS filtering has no answer. DEFAULT follows the profile's
+ * "on no match" default policy: allow-all resolves via the allow
+ * resolvers, block-all blocks locally. This never writes a learned
+ * verdict, so the next query asks DNS filtering again.
+ */
+function unknownAction(
+  feature: ReturnType<typeof readDomainDecisionSettings>,
+  settings: ProfileSettings
+): "BLOCK" | "ALLOW" | "FAIL" {
+  if (feature.unknown_policy === "FAIL") return "FAIL";
+  if (feature.unknown_policy === "DEFAULT") {
+    return settings.default_policy === "BLOCK" ? "BLOCK" : "ALLOW";
+  }
+  return "BLOCK";
 }
 
 function findCustomRule(domain: string, rules: Rule[]): Rule | null {
@@ -170,7 +187,7 @@ export async function previewDomainDecision(opts: {
     effective_action = "ALLOW";
     resolution_path = "learned_allow";
   } else if (!feature.learning_enabled) {
-    effective_action = feature.unknown_policy === "FAIL" ? "FAIL" : "BLOCK";
+    effective_action = unknownAction(feature, opts.settings);
     resolution_path = "unavailable";
   } else if (observed?.verdict === "BLOCK") {
     effective_action = "BLOCK";
@@ -179,7 +196,7 @@ export async function previewDomainDecision(opts: {
     effective_action = "ALLOW";
     resolution_path = "classifier_allow";
   } else {
-    effective_action = feature.unknown_policy === "FAIL" ? "FAIL" : "BLOCK";
+    effective_action = unknownAction(feature, opts.settings);
     resolution_path = observed_status === "unavailable" ? "unavailable" : "unknown_policy";
   }
 
@@ -271,7 +288,7 @@ export async function resolveLiveDomainDecision(opts: {
   if (!failoverOn) {
     if (!feature.learning_enabled || !feature.classifier_url) {
       return {
-        action: feature.unknown_policy === "FAIL" ? "FAIL" : "BLOCK",
+        action: unknownAction(feature, opts.settings),
         path: "unavailable"
       };
     }
@@ -300,14 +317,14 @@ export async function resolveLiveDomainDecision(opts: {
     }
 
     return {
-      action: feature.unknown_policy === "FAIL" ? "FAIL" : "BLOCK",
+      action: unknownAction(feature, opts.settings),
       path: classified.comparison === "unavailable" ? "unavailable" : "unknown_policy"
     };
   }
 
   if (!feature.learning_enabled) {
     return {
-      action: feature.unknown_policy === "FAIL" ? "FAIL" : "BLOCK",
+      action: unknownAction(feature, opts.settings),
       path: "unavailable"
     };
   }
@@ -357,7 +374,7 @@ export async function resolveLiveDomainDecision(opts: {
   }
 
   return {
-    action: feature.unknown_policy === "FAIL" ? "FAIL" : "BLOCK",
+    action: unknownAction(feature, opts.settings),
     path: lastUnavailable ? "unavailable" : "unknown_policy"
   };
 }

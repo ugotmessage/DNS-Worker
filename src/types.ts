@@ -280,7 +280,7 @@ export interface ProfileSettings {
     enabled?: boolean;
     classifier_url?: string;
     learning_enabled?: boolean;
-    unknown_policy?: "BLOCK" | "FAIL";
+    unknown_policy?: "BLOCK" | "FAIL" | "DEFAULT";
     endpoints?: Array<{
       id: string;
       name: string;

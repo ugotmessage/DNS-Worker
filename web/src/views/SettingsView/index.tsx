@@ -381,7 +381,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
   const defaultPolicyLabel = settings.default_policy === "BLOCK"
     ? t("settings.blockAll", "Block all queries")
     : t("settings.allowAll", "Allow all queries");
-  const unknownLabel = unknownPolicyLabel(t, unknownPolicy);
+  const unknownLabel = unknownPolicyLabel(t, unknownPolicy, defaultPolicyLabel);
 
   // Naming rule for the whole flow: node title == panel heading, summary
   // field name == control label inside the panel, summary value == the

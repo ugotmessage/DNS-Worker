@@ -309,6 +309,78 @@ async function main() {
     console.log("   ✓ NXDOMAIN and unavailable classifier do not poison ALLOW records");
   }
 
+  // Unknown policy DEFAULT: follow profile default policy, never learn
+  {
+    const model = new DomainDecisionModel(db);
+    const fp = await fingerprintClassifierConfig(CLASSIFIER);
+    const mk = (defaultPolicy: "ALLOW" | "BLOCK", unknown: "BLOCK" | "FAIL" | "DEFAULT") =>
+      baseSettings({
+        default_policy: defaultPolicy,
+        domain_decisions: {
+          enabled: true,
+          classifier_url: CLASSIFIER,
+          learning_enabled: true,
+          unknown_policy: unknown
+        }
+      });
+
+    // Filtering unavailable (flaky.test transport error) + default allow -> ALLOW
+    const allow = await resolveLiveDomainDecision({
+      db, profileId: "profA", settings: mk("ALLOW", "DEFAULT"), domain: "flaky.test"
+    });
+    assert.equal(allow?.action, "ALLOW");
+    assert.equal(allow?.path, "unavailable");
+    assert.equal(allow?.persistLearned, undefined);
+    assert.equal(await model.getLearned("profA", fp, "flaky.test"), null,
+      "default-policy allow must not be learned as a filtering ALLOW");
+
+    // Default block -> BLOCK; existing BLOCK/FAIL behavior unchanged
+    const block = await resolveLiveDomainDecision({
+      db, profileId: "profA", settings: mk("BLOCK", "DEFAULT"), domain: "flaky.test"
+    });
+    assert.equal(block?.action, "BLOCK");
+    const fail = await resolveLiveDomainDecision({
+      db, profileId: "profA", settings: mk("ALLOW", "FAIL"), domain: "flaky.test"
+    });
+    assert.equal(fail?.action, "FAIL");
+    const hardBlock = await resolveLiveDomainDecision({
+      db, profileId: "profA", settings: mk("ALLOW", "BLOCK"), domain: "flaky.test"
+    });
+    assert.equal(hardBlock?.action, "BLOCK");
+
+    // Settings validation accepts DEFAULT, rejects junk
+    assert.equal(sanitizeDomainDecisionSettings({
+      enabled: true, classifier_url: CLASSIFIER, learning_enabled: true, unknown_policy: "DEFAULT"
+    }).ok, true);
+    assert.equal(sanitizeDomainDecisionSettings({
+      enabled: true, classifier_url: CLASSIFIER, learning_enabled: true, unknown_policy: "ALLOW"
+    }).ok, false);
+
+    // Pipeline: default-policy allow resolves, is labelled, and skips cache
+    await seedProfile(db, "profDefault", "userA", mk("ALLOW", "DEFAULT"));
+    let seenReason = "";
+    let seenCache: boolean | undefined;
+    setDomainDecisionAllowResolverForTests(async (_req, query, _ctx2, _settings, _action, reason, _track, opts) => {
+      seenReason = reason || "";
+      seenCache = opts?.cacheResult;
+      return {
+        answer: buildResponse(query.raw, "A", "8.8.8.8"),
+        ttl: 60, action: "PASS", reason, latency: 1
+      };
+    });
+    const env = { DB: db, ASSETS: null } as unknown as Env;
+    const viaDefault = await pipeline.process(
+      new Request("https://dns.example.test/q"),
+      { name: "flaky.test", type: "A", raw: buildDNSQuery("flaky.test", "A") },
+      { profileId: "profDefault", startTime: Date.now(), env, ctx }
+    );
+    assert.equal(viaDefault.action, "PASS");
+    assert.match(seenReason, /default policy allow/);
+    assert.equal(seenCache, false, "default-policy allow answer must not be cached");
+    assert.equal(await model.getLearned("profDefault", fp, "flaky.test"), null);
+    console.log("   ✓ unknown policy DEFAULT follows default policy, no learning, no cache");
+  }
+
   // Learning switch off: no classifier, no silent allow
   {
     resetDomainDecisionProbeCounters();
