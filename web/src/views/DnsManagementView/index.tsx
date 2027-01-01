@@ -86,7 +86,7 @@ export function filteringLabel(entry: DnsRegistryEntryView, t: Translate): { tex
     : status === "unverified_down" ? t("dnsManagement.filteringUnverifiedDown", "Unverified (unreachable, cannot verify)")
     : status === "unverified_not_checked" ? t("dnsManagement.filteringUnverifiedNotChecked", "Unverified (not checked yet)")
     : status === "unverified_stale" ? t("dnsManagement.filteringUnverifiedStale", "Unverified (check again to verify)")
-    : t("dnsManagement.filteringUnverifiedNoDomains", "Unverified (no test domains set)");
+    : t("dnsManagement.filteringUnverifiedNoDomains", "Unverified (this account has no learned verdicts yet to pick a test domain from; it will check automatically once verdicts accumulate)");
   const source =
     (status === "verified" || status === "failed") && entry.filter_check_source === "auto"
       ? ` · ${t("dnsManagement.filterCheckSourceAuto", "auto (learned-verdict domains)")}`
@@ -281,17 +281,17 @@ const EntryRow: React.FC<{
               <section className="grid gap-2 md:col-span-2">
                 <div className="text-sm font-medium">{t("dnsManagement.filterCheckTitle", "Filtering check")}</div>
                 <p className="bp6-text-muted m-0 text-sm">
-                  {t("dnsManagement.filterCheckHelp", "The system picks its own test question from learned verdicts — nothing to set up. Each routine check asks only the blocked domain: a blocked answer proves connectivity and filtering at once. The allowed domain is checked at first setup, when a result is abnormal, and on manual checks.")}
+                  {t("dnsManagement.filterCheckHelp", "The system picks one test question from this account's learned verdicts and every DNS filtering entry shares it — nothing to set up. Each routine check asks only the blocked domain: a blocked answer proves connectivity and filtering at once. The allowed domain is checked at first setup, when a result is abnormal, and on manual checks.")}
                 </p>
                 {entry.filter_check_block_domain ? (
                   <p className="bp6-text-muted m-0 text-sm">
                     {entry.filter_check_source === "manual"
                       ? t("dnsManagement.filterCheckManualBlockDomain", "Manually specified blocked domain: {{domain}}", { domain: entry.filter_check_block_domain })
-                      : t("dnsManagement.filterCheckAutoBlockDomain", "System-picked blocked domain: {{domain}}", { domain: entry.filter_check_block_domain })}
+                      : t("dnsManagement.filterCheckAutoBlockDomain", "System-picked blocked domain: {{domain}} (shared by every DNS filtering entry)", { domain: entry.filter_check_block_domain })}
                   </p>
                 ) : (
                   <p className="bp6-text-muted m-0 text-sm">
-                    {t("dnsManagement.filterCheckNoDomainYet", "No learned verdicts yet to pick a test domain from; filtering will be verified automatically once verdicts accumulate.")}
+                    {t("dnsManagement.filterCheckNoDomainYet", "This account has no learned verdicts yet to pick a test domain from; filtering will be verified automatically once verdicts accumulate.")}
                   </p>
                 )}
                 {entry.filter_check_block_domain && entry.filter_check_last_probed && (

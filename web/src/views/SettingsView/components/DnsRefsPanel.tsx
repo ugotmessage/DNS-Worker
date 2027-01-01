@@ -22,9 +22,9 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
   const teacherEntries = refs.teacher_ids
     .map((id) => allRegistryEntries(registry).find((e) => e.id === id))
     .filter(Boolean) as DnsRegistryEntryView[];
-  // The system picks its own test question from learned verdicts, so
-  // automatic failover needs no manual setup. Only warn while no entry
-  // has a test domain yet (no learned verdicts accumulated).
+  // The system picks one shared test question from the account's
+  // learned verdicts, so automatic failover needs no manual setup.
+  // Only warn while the account has no learned verdicts at all yet.
   const autoFailoverReady = teacherEntries.some(
     (e) => e.filter_check_block_domain || e.health_block_domain
   );
@@ -66,7 +66,7 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
         <Callout intent={Intent.WARNING}>
           {t(
             "dnsManagement.autoFailoverPending",
-            "Automatic failover is not judging yet: there are no learned verdicts to pick a test domain from. Once verdicts accumulate it activates on its own — nothing to set up."
+            "Automatic failover is not judging yet: this account has no learned verdicts to pick a test domain from. Once verdicts accumulate it activates on its own — nothing to set up."
           )}
         </Callout>
       )}

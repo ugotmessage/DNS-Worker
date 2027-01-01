@@ -39,6 +39,14 @@ export interface DnsRegistryGroup {
   updated_at: number;
 }
 
+/** The account's one shared auto-picked filtering test question. */
+export interface SharedFilterCheck {
+  owner_id: string;
+  block_domain: string | null;
+  allow_domain: string | null;
+  updated_at: number;
+}
+
 export interface DnsRegistryTelegram {
   owner_id: string;
   enabled: boolean;
@@ -271,6 +279,41 @@ export class DnsRegistryModel {
         group.updated_at
       )
       .run();
+  }
+
+  async getSharedFilterCheck(ownerId: string): Promise<SharedFilterCheck | null> {
+    const row = await this.db
+      .prepare("SELECT owner_id, block_domain, allow_domain, updated_at FROM dns_registry_filter_check WHERE owner_id = ?")
+      .bind(ownerId)
+      .first<{ owner_id: string; block_domain: string | null; allow_domain: string | null; updated_at: number }>()
+      .catch(() => null);
+    if (!row) return null;
+    return {
+      owner_id: row.owner_id,
+      block_domain: row.block_domain || null,
+      allow_domain: row.allow_domain || null,
+      updated_at: Number(row.updated_at || 0)
+    };
+  }
+
+  async upsertSharedFilterCheck(
+    ownerId: string,
+    blockDomain: string | null,
+    allowDomain: string | null,
+    now: number
+  ): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO dns_registry_filter_check (owner_id, block_domain, allow_domain, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(owner_id) DO UPDATE SET
+           block_domain = excluded.block_domain,
+           allow_domain = excluded.allow_domain,
+           updated_at = excluded.updated_at`
+      )
+      .bind(ownerId, blockDomain, allowDomain, now)
+      .run()
+      .catch(() => null);
   }
 
   async getTelegram(ownerId: string): Promise<DnsRegistryTelegram | null> {

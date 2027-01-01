@@ -4,9 +4,15 @@
  * at once — connectivity and filtering capability — so there is no separate
  * "ping" check:
  *
- * - The system picks its own test question: an expected-block domain,
- *   auto-picked from learned verdicts and pinned (a manual account-group
- *   domain is only an advanced override). A routine round probes that
+ * - The system picks its own test question: one expected-block domain
+ *   per account, auto-picked from the account's whole learned-verdict
+ *   pool and pinned in dns_registry_filter_check. Every filtering entry
+ *   of the account verifies against the same question — they are
+ *   backups of one filtering policy, so an entry that does not block
+ *   the shared question is the inconsistency to report, and a backup
+ *   that is rarely asked still verifies immediately. A manual
+ *   account-group domain is only an advanced override. A routine round
+ *   probes that
  *   one domain — a BLOCK verdict proves connectivity and filtering at
  *   once, so there is no second probe to pay quota for. The expected-
  *   allow domain is probed only at baseline setup, on abnormal results,
@@ -24,9 +30,8 @@ import { DnsRegistryModel, type DnsRegistryGroup } from "../../models/dnsRegistr
 import { classifyDomainWithDeadline } from "../nextdnsFailover/classify";
 import { HEALTH_CHECK_DEADLINE_MS, HEALTH_TIMEOUT_FAIL_THRESHOLD } from "../nextdnsFailover/constants";
 import { probeDnsEndpoint } from "../domainDecisions/probe";
-import { fingerprintClassifierConfig } from "../domainDecisions/fingerprint";
-import { normalizeDecisionHostname } from "../domainDecisions/normalize";
-import { referencesForEntry, syncOwnerProfiles } from "./sync";
+import { syncOwnerProfiles } from "./sync";
+import { resolveSharedFilterCheck } from "./filterCheck";
 import { allowProbeNeeded, evaluateFilterProbe } from "../nextdnsFailover/health";
 import type { DnsRegistryEntry } from "./core";
 
@@ -49,63 +54,6 @@ interface FilterCheckDomains {
   baselineEstablished: boolean;
 }
 
-function validLearnedDomain(domain: string): string | null {
-  const normalized = normalizeDecisionHostname(domain);
-  if ("error" in normalized || normalized.discardedPath) return null;
-  // Learned rows store bare hostnames; anything that normalizes to a
-  // different value is malformed data, not a test domain.
-  return normalized.hostname === domain ? domain : null;
-}
-
-/**
- * Pick auto test domains from learned verdicts of profiles referencing this
- * entry. The most recent BLOCK and ALLOW verdicts for this entry's
- * classifier fingerprint win, excluding domains the user manually
- * overrode. Once picked, the pair is pinned on the entry (see
- * runRegistryHealthCheck) so later rounds keep probing the same domains:
- * if filtering stops blocking the pinned domain, the check reports the
- * failure instead of hopping to a domain that still blocks.
- */
-async function pickAutoFilterDomains(
-  db: D1Database,
-  entry: DnsRegistryEntry
-): Promise<{ blockDomain: string | null; allowDomain: string | null }> {
-  const references = await referencesForEntry(db, entry.owner_id, entry.id, entry.url).catch(() => []);
-  const profileIds = [...new Set(
-    references
-      .filter((r) => r.roles.includes("teacher") || r.roles.includes("legacy"))
-      .map((r) => r.profile_id)
-  )];
-  if (!profileIds.length) return { blockDomain: null, allowDomain: null };
-  const fp = await fingerprintClassifierConfig(entry.url);
-  const placeholders = profileIds.map(() => "?").join(", ");
-  const { results } = await db
-    .prepare(
-      `SELECT domain, verdict, learned_at FROM domain_learned_verdicts
-        WHERE classifier_fp = ? AND profile_id IN (${placeholders})
-          AND NOT EXISTS (
-            SELECT 1 FROM domain_manual_overrides o
-             WHERE o.profile_id = domain_learned_verdicts.profile_id
-               AND o.domain = domain_learned_verdicts.domain
-          )
-        ORDER BY learned_at DESC, domain ASC
-        LIMIT 200`
-    )
-    .bind(fp, ...profileIds)
-    .all<{ domain: string; verdict: string; learned_at: number }>()
-    .catch(() => ({ results: [] as Array<{ domain: string; verdict: string; learned_at: number }> }));
-  let blockDomain: string | null = null;
-  let allowDomain: string | null = null;
-  for (const row of results || []) {
-    const domain = validLearnedDomain(row.domain);
-    if (!domain) continue;
-    if (row.verdict === "BLOCK" && !blockDomain && domain !== allowDomain) blockDomain = domain;
-    if (row.verdict === "ALLOW" && !allowDomain && domain !== blockDomain) allowDomain = domain;
-    if (blockDomain && allowDomain) break;
-  }
-  return { blockDomain, allowDomain };
-}
-
 async function resolveFilterCheckDomains(
   db: D1Database,
   entry: DnsRegistryEntry,
@@ -113,37 +61,26 @@ async function resolveFilterCheckDomains(
 ): Promise<FilterCheckDomains | null> {
   const manualBlock = group?.health_block_domain || null;
   const manualAllow = group?.health_allow_domain || null;
-  const pinnedBlock = entry.filter_check_source === "auto"
-    ? validLearnedDomain(entry.filter_check_block_domain || "")
-    : null;
-  const pinnedAllow = entry.filter_check_source === "auto"
-    ? validLearnedDomain(entry.filter_check_allow_domain || "")
-    : null;
-
   // Manual override wins for the block domain; the allow side is
   // optional everywhere. A manual allow domain without a manual block
-  // domain pairs with the auto-picked block domain — the system still
-  // picks the test question, the user only overrode the allow side.
+  // domain pairs with the shared auto-picked block domain — the system
+  // still picks the test question, the user only overrode the allow
+  // side. Resolving the shared question even under a manual override
+  // keeps it pinned and ready if the override is cleared.
+  const shared = await resolveSharedFilterCheck(db, entry.owner_id);
   let source: "manual" | "auto";
-  let blockDomain: string | null;
+  let blockDomain: string;
   let allowDomain: string | null;
   if (manualBlock) {
     source = "manual";
     blockDomain = manualBlock;
-    allowDomain = manualAllow;
-    if (!allowDomain) {
-      const picked = await pickAutoFilterDomains(db, entry);
-      allowDomain = pinnedAllow || (picked.allowDomain !== blockDomain ? picked.allowDomain : null);
-    }
+    allowDomain = manualAllow
+      || (shared?.allowDomain && shared.allowDomain !== blockDomain ? shared.allowDomain : null);
   } else {
+    if (!shared) return null;
     source = "auto";
-    const picked = pinnedBlock && (pinnedAllow || manualAllow)
-      ? { blockDomain: pinnedBlock, allowDomain: pinnedAllow }
-      : await pickAutoFilterDomains(db, entry);
-    blockDomain = pinnedBlock || picked.blockDomain;
-    if (!blockDomain) return null;
-    allowDomain = manualAllow || pinnedAllow
-      || (picked.allowDomain !== blockDomain ? picked.allowDomain : null);
+    blockDomain = shared.blockDomain;
+    allowDomain = manualAllow || shared.allowDomain;
   }
   if (allowDomain === blockDomain) allowDomain = null;
   const baselineEstablished =
@@ -220,9 +157,10 @@ export async function runRegistryHealthCheck(opts: {
         if (failures >= HEALTH_TIMEOUT_FAIL_THRESHOLD) status = "unavailable";
       }
     } else {
-      // No learned verdicts to auto-pick a test question from yet (and
-      // no manual override): this round can only verify connectivity,
-      // and says so. Once verdicts accumulate it verifies filtering
+      // The account has no learned BLOCK verdict anywhere yet to pick
+      // the shared test question from (and no manual override): this
+      // round can only verify connectivity, and says so. Once the
+      // account accumulates verdicts it verifies filtering
       // automatically — the user never has to set anything up.
       const obs = await probeDnsEndpoint(entry.url, "example.com", "A",
         opts.quotaProfileId ? { db: opts.db, profileId: opts.quotaProfileId } : undefined);
@@ -264,9 +202,10 @@ export async function runRegistryHealthCheck(opts: {
       consecutive_failures: failures,
       consecutive_successes: successes,
       last_reason: reason,
-      // Persist which domains this round used (pinning auto picks). When
-      // no domains were available, clear any stale source so the UI does
-      // not claim a verification that did not happen.
+      // Persist which domains this entry's round actually used (the
+      // shared question itself lives in dns_registry_filter_check).
+      // When no domains were available, clear any stale source so the
+      // UI does not claim a verification that did not happen.
       ...(entry.kind === "nextdns" && entry.enabled
         ? {
             filter_check_source: filterCheck?.source ?? null,

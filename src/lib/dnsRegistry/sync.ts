@@ -23,6 +23,7 @@ import {
   readDnsRefs,
   validateDnsUrl
 } from "./core";
+import { resolveSharedFilterCheck } from "./filterCheck";
 
 export interface RegistryEnv {
   PRESET_UPSTREAMS?: string;
@@ -87,7 +88,8 @@ export function materializeSettings(
   refs: DnsRefs,
   entries: Map<string, DnsRegistryEntry>,
   groups: DnsRegistryGroup[],
-  telegram: { enabled: boolean; chat_id: string } | null
+  telegram: { enabled: boolean; chat_id: string } | null,
+  sharedFilterCheck?: { blockDomain: string; allowDomain: string | null } | null
 ): ProfileSettings {
   const next: ProfileSettings = { ...settings, dns_refs: refs };
   const disabled = new Set(refs.disabled_teacher_ids || []);
@@ -111,14 +113,18 @@ export function materializeSettings(
     ? groups.find((g) => g.account_group === teachers[0].account_group)
     : undefined;
   // The system picks its own test question: manual group domains are an
-  // advanced override, otherwise the first filtering entry's pinned
-  // auto-picked block domain (from learned verdicts) enables health
+  // advanced override, otherwise the account's one shared auto-picked
+  // block domain (from the whole learned-verdict pool) enables health
   // checks and failover switching with no manual setup. The allow side
-  // is optional. Per-entry probing still uses each entry's own domains
-  // (registry health check); this materialized copy carries the enable
-  // flag and intervals for the failover engine.
-  const autoBlockDomain = teachers.find((t) => t.filter_check_block_domain)?.filter_check_block_domain;
-  const autoAllowDomain = teachers.find((t) => t.filter_check_block_domain)?.filter_check_allow_domain;
+  // is optional. Every entry probes the same shared question (registry
+  // health check); this materialized copy carries the enable flag and
+  // intervals for the failover engine. The per-entry record is only a
+  // fallback for callers that did not load the shared question.
+  const autoBlockDomain = sharedFilterCheck?.blockDomain
+    || teachers.find((t) => t.filter_check_block_domain)?.filter_check_block_domain;
+  const autoAllowDomain = sharedFilterCheck
+    ? sharedFilterCheck.allowDomain
+    : teachers.find((t) => t.filter_check_block_domain)?.filter_check_allow_domain;
   const healthBlockDomain = firstGroup?.health_block_domain || autoBlockDomain || null;
   const healthAllowDomain = firstGroup?.health_allow_domain || autoAllowDomain || null;
   const health = teachers.length
@@ -177,7 +183,8 @@ async function loadMaterializationContext(db: D1Database, ownerId: string, refs:
   const groups = await model.listGroups(ownerId);
   const telegramRow = await model.getTelegram(ownerId);
   const telegram = telegramRow ? { enabled: telegramRow.enabled, chat_id: telegramRow.chat_id } : null;
-  return { entries, groups, telegram };
+  const sharedFilterCheck = await resolveSharedFilterCheck(db, ownerId).catch(() => null);
+  return { entries, groups, telegram, sharedFilterCheck };
 }
 
 /** Re-materialize one profile from its references. Returns true if changed. */
@@ -194,8 +201,9 @@ export async function syncProfileFromRefs(
   }
   const refs = readDnsRefs(settings);
   if (!refs) return false;
-  const { entries, groups, telegram } = await loadMaterializationContext(db, profile.owner_id, refs, env);
-  const next = materializeSettings(settings, refs, entries, groups, telegram);
+  const { entries, groups, telegram, sharedFilterCheck } =
+    await loadMaterializationContext(db, profile.owner_id, refs, env);
+  const next = materializeSettings(settings, refs, entries, groups, telegram, sharedFilterCheck);
   if (JSON.stringify(next) === JSON.stringify(settings)) return false;
   await new ProfileModel(db).updateSettings(profile.id, next);
   return true;
@@ -438,7 +446,11 @@ export async function materializeFromRefs(
   const groups = await model.listGroups(ownerId);
   const telegramRow = await model.getTelegram(ownerId);
   const telegram = telegramRow ? { enabled: telegramRow.enabled, chat_id: telegramRow.chat_id } : null;
-  return { ok: true, settings: materializeSettings(settings, refs, validated.entries, groups, telegram) };
+  const sharedFilterCheck = await resolveSharedFilterCheck(db, ownerId).catch(() => null);
+  return {
+    ok: true,
+    settings: materializeSettings(settings, refs, validated.entries, groups, telegram, sharedFilterCheck)
+  };
 }
 
 /**

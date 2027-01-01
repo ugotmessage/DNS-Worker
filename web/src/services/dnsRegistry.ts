@@ -55,6 +55,8 @@ export interface DnsRegistryView {
   builtins: DnsRegistryEntryView[];
   groups: DnsRegistryGroupView[];
   telegram: { enabled: boolean; chat_id: string; token_configured: boolean };
+  /** The account's one shared auto-picked filtering test question. */
+  shared_filter_check?: { block_domain: string; allow_domain: string | null } | null;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

@@ -386,6 +386,23 @@ async function main() {
     ).first<{ n: number }>();
     assert.equal(learnedAfter!.n, learnedBefore!.n, "health probes never write learned verdicts");
 
+    // One shared question per account: the backup has no learned
+    // verdicts under its own fingerprint (it is rarely asked), yet it
+    // verifies immediately against the same question as the primary.
+    probed.length = 0;
+    const backupResult = await runRegistryHealthCheck({
+      db: auto.db, entry: autoBackup, quotaProfileId: "pa"
+    });
+    assert.equal(backupResult.status, "healthy",
+      "backup verifies with the shared question, no verdicts of its own needed");
+    assert.equal(backupResult.filter_check_source, "auto");
+    assert.equal(backupResult.filter_check_block_domain, "ads.learned.test",
+      "both entries are asked the same question");
+    assert.deepEqual([...new Set(probed)].sort(), ["ads.learned.test", "ok.learned.test"]);
+    const sharedRow = await autoModel.getSharedFilterCheck("owner-c");
+    assert.equal(sharedRow?.block_domain, "ads.learned.test");
+    assert.equal(sharedRow?.allow_domain, "ok.learned.test");
+
     // Pinned domains stay pinned even when a newer BLOCK verdict appears.
     // Routine round probes only the block domain: one question proves
     // connectivity and filtering, half the quota of probing both.
@@ -538,16 +555,9 @@ async function main() {
     assert.equal(allowOnlyBody.entry.filter_check_allow_domain, "ok.manualallow.test");
     await patchEarly(autoTeacher.id, { health_block_domain: "", health_allow_domain: "" });
 
-    // Failover switching with zero manual domains: auto-picked block
-    // domains drive the profile job and switch to the backup when the
-    // primary stops blocking.
-    const fp2 = await fingerprintClassifierConfig(TEACHER2);
-    await auto.db.prepare(
-      "INSERT INTO domain_learned_verdicts (profile_id, classifier_fp, domain, verdict, learned_at) VALUES (?, ?, ?, ?, ?)"
-    ).bind("pa", fp2, "ads.backup.test", "BLOCK", t0 + 20).run();
-    await auto.db.prepare(
-      "INSERT INTO domain_learned_verdicts (profile_id, classifier_fp, domain, verdict, learned_at) VALUES (?, ?, ?, ?, ?)"
-    ).bind("pa", fp2, "ok.backup.test", "ALLOW", t0 + 10).run();
+    // Failover switching with zero manual domains: the one shared
+    // auto-picked question drives the profile job and switches to the
+    // backup when the primary stops blocking it.
     const enableBackup = await profileSettings(auto.db, "pa");
     enableBackup.dns_refs!.disabled_teacher_ids = [];
     await auto.db.prepare("UPDATE profiles SET settings = ? WHERE id = ?")
@@ -555,8 +565,7 @@ async function main() {
     await syncOwnerProfiles(auto.db, "owner-c");
     setDomainDecisionProbeForTests(async (url, domain) => {
       probed.push(domain);
-      if ((domain === "ads.learned.test" || domain === "newer.learned.test") && url.includes("aaa111")) return observeDnsPacket(packet(domain, 3));
-      if (domain === "ads.backup.test" && url.includes("bbb222")) return observeDnsPacket(packet(domain, 3));
+      if (domain === "ads.learned.test" && url.includes("nextdns")) return observeDnsPacket(packet(domain, 3));
       return observeDnsPacket(packet(domain));
     });
     await runRegistryHealthCheck({
@@ -570,12 +579,12 @@ async function main() {
       quotaProfileId: "pa"
     });
     const materialized = await profileSettings(auto.db, "pa");
-    assert.ok(materialized.domain_decisions?.health?.expected_block_domain?.endsWith(".learned.test"),
-      "auto-picked block domain materializes into failover health config");
-    // Primary stops blocking; both entries due for a check.
+    assert.equal(materialized.domain_decisions?.health?.expected_block_domain, "ads.learned.test",
+      "shared auto-picked question materializes into failover health config");
+    // Primary stops blocking the shared question; both entries due.
     setDomainDecisionProbeForTests(async (url, domain) => {
       probed.push(domain);
-      if (domain === "ads.backup.test" && url.includes("bbb222")) return observeDnsPacket(packet(domain, 3));
+      if (domain === "ads.learned.test" && url.includes("bbb222")) return observeDnsPacket(packet(domain, 3));
       return observeDnsPacket(packet(domain));
     });
     await auto.db.prepare("UPDATE dns_registry SET last_check_at = ? WHERE owner_id = ?")
@@ -584,11 +593,13 @@ async function main() {
     await runProfileFailoverJob(autoEnvEarly, "pa", await profileSettings(auto.db, "pa"), "owner-c");
     const failoverState = await new NextDnsFailoverModel(auto.db).getFailoverState("pa");
     assert.equal(failoverState?.active_endpoint_id, autoBackup.id,
-      "auto domains drive failover switching with no manual test domains");
-    assert.ok(!probed.includes("example.com"));
+      "shared question drives failover switching with no manual test domains");
+    assert.ok(probed.includes("ads.learned.test")
+      && !probed.some((d) => d !== "ads.learned.test" && d !== "ok.learned.test"),
+      "failover probes ask every entry the same shared question");
 
-    // No learned verdicts yet -> connectivity only, until verdicts
-    // accumulate and the system can pick its own test question.
+    // A brand-new entry in an account that already has verdicts is
+    // asked the shared question right away.
     const freshEntry = {
       ...(await autoModel.getById("owner-c", autoBackup.id))!,
       id: "fresh-entry-eee555",
@@ -607,15 +618,17 @@ async function main() {
     };
     await autoModel.insert(freshEntry);
     probed.length = 0;
-    setDomainDecisionProbeForTests(async (_url, domain) => {
+    setDomainDecisionProbeForTests(async (url, domain) => {
       probed.push(domain);
+      if (domain === "ads.learned.test" && url.includes("nextdns")) return observeDnsPacket(packet(domain, 3));
       return observeDnsPacket(packet(domain));
     });
-    const unverified = await runRegistryHealthCheck({ db: auto.db, entry: freshEntry, quotaProfileId: "pa" });
-    assert.equal(unverified.status, "reachable");
-    assert.equal(unverified.reason, "filtering_unverified");
-    assert.equal(unverified.filter_check_source, null);
-    assert.deepEqual(probed, ["example.com"], "fallback round is the single connectivity probe");
+    const freshResult = await runRegistryHealthCheck({ db: auto.db, entry: freshEntry, quotaProfileId: "pa" });
+    assert.equal(freshResult.status, "healthy",
+      "new entry verifies against the account's shared question immediately");
+    assert.equal(freshResult.filter_check_source, "auto");
+    assert.equal(freshResult.filter_check_block_domain, "ads.learned.test");
+    assert.ok(!probed.includes("example.com"));
 
     // --- URL editing ---
     const autoEnv = { DB: auto.db } as unknown as Env;
@@ -636,17 +649,21 @@ async function main() {
     const kindRes = await patchEntry(autoTeacher.id, { url: "https://dns.quad9.net/dns-query" });
     assert.equal(kindRes.status, 409);
     assert.equal(((await kindRes.json()) as { error: string }).error, "dns_url_kind_conflict_filtering");
-    // Change to another NextDNS id: references sync, immediate re-check,
-    // and the old URL's learned verdicts do not apply to the new one.
+    // Change to another NextDNS id: references sync, immediate
+    // re-check against the same shared question (the question belongs
+    // to the account's policy, not to the old URL).
     probed.length = 0;
     const editRes = await patchEntry(autoTeacher.id, { url: "ddd444" });
     assert.equal(editRes.status, 200);
     const editBody = await editRes.json() as { entry: Record<string, unknown> };
     assert.equal(editBody.entry.url, "https://dns.nextdns.io/ddd444");
-    assert.equal(editBody.entry.health_status, "reachable",
-      "new URL has no learned verdicts yet, so filtering is unverified, not inherited");
-    assert.equal(editBody.entry.filter_check_source, null);
-    assert.deepEqual(probed, ["example.com"]);
+    assert.equal(editBody.entry.health_status, "healthy",
+      "new URL is verified against the shared question right away");
+    assert.equal(editBody.entry.filter_check_source, "auto");
+    assert.equal(editBody.entry.filter_check_block_domain, "ads.learned.test");
+    assert.deepEqual([...new Set(probed)].sort(), ["ads.learned.test", "ok.learned.test"]);
+    assert.equal((await autoModel.getSharedFilterCheck("owner-c"))?.block_domain, "ads.learned.test",
+      "changing one entry's URL does not clear the shared question");
     const synced = await profileSettings(auto.db, "pa");
     assert.equal(synced.domain_decisions?.classifier_url, "https://dns.nextdns.io/ddd444");
     assert.equal(synced.domain_decisions?.endpoints?.[0].url, "https://dns.nextdns.io/ddd444");
@@ -669,6 +686,120 @@ async function main() {
     assert.equal(allowKindRes.status, 409);
     assert.equal(((await allowKindRes.json()) as { error: string }).error,
       "dns_url_kind_conflict_allow_resolver");
+    setDomainDecisionProbeForTests(null);
+  }
+
+  // --- Shared question: one pool for the whole account ---
+  {
+    // Verdicts live only in another profile, under an unrelated
+    // classifier fingerprint. The backup is checked first and still
+    // gets the shared question: same pool, no per-entry split.
+    const sharedDb = createDb();
+    const sharedSettings = legacySettings();
+    delete sharedSettings.domain_decisions!.health;
+    await seedProfile(sharedDb.db, "pd1", "owner-d", sharedSettings);
+    await seedProfile(sharedDb.db, "pd2", "owner-d", sharedSettings);
+    await migrateOwnerToRegistry(sharedDb.db, "owner-d");
+    const sharedModel = new DnsRegistryModel(sharedDb.db);
+    const sharedEntries = await sharedModel.listByOwner("owner-d");
+    const sharedPrimary = sharedEntries.find((e) => e.url === TEACHER)!;
+    const sharedBackup = sharedEntries.find((e) => e.url === TEACHER2)!;
+    const otherFp = await fingerprintClassifierConfig("https://dns.nextdns.io/ccc333");
+    const t1 = Math.floor(Date.now() / 1000);
+    const seedOther = async (domain: string, verdict: string, at: number) => {
+      await sharedDb.db.prepare(
+        "INSERT INTO domain_learned_verdicts (profile_id, classifier_fp, domain, verdict, learned_at) VALUES (?, ?, ?, ?, ?)"
+      ).bind("pd2", otherFp, domain, verdict, at).run();
+    };
+    await seedOther("overridden.shared.test", "BLOCK", t1 + 30);
+    await sharedDb.db.prepare(
+      "INSERT INTO domain_manual_overrides (profile_id, domain, verdict, updated_at) VALUES (?, ?, ?, ?)"
+    ).bind("pd1", "overridden.shared.test", "ALLOW", t1 + 30).run();
+    await seedOther("ads.shared.test", "BLOCK", t1 + 20);
+    await seedOther("ok.shared.test", "ALLOW", t1 + 10);
+    let backupBlocks = true;
+    setDomainDecisionProbeForTests(async (url, domain) => {
+      if (domain === "ads.shared.test" && url.includes("aaa111")) return observeDnsPacket(packet(domain, 3));
+      if (domain === "ads.shared.test" && url.includes("bbb222") && backupBlocks) {
+        return observeDnsPacket(packet(domain, 3));
+      }
+      return observeDnsPacket(packet(domain));
+    });
+    const backupFirst = await runRegistryHealthCheck({
+      db: sharedDb.db, entry: sharedBackup, quotaProfileId: "pd1"
+    });
+    assert.equal(backupFirst.status, "healthy",
+      "backup checked first still gets the shared question from the account pool");
+    assert.equal(backupFirst.filter_check_block_domain, "ads.shared.test",
+      "manual override in any profile excludes the domain from the pool");
+    const primaryNext = await runRegistryHealthCheck({
+      db: sharedDb.db, entry: sharedPrimary, quotaProfileId: "pd1"
+    });
+    assert.equal(primaryNext.status, "healthy");
+    assert.equal(primaryNext.filter_check_block_domain, backupFirst.filter_check_block_domain,
+      "every filtering entry is asked the same question");
+    // An entry that does not block the shared question is filtering
+    // failure, not a reason to pick it a different question.
+    backupBlocks = false;
+    const backupFailed = await runRegistryHealthCheck({
+      db: sharedDb.db,
+      entry: (await sharedModel.getById("owner-d", sharedBackup.id))!,
+      quotaProfileId: "pd1"
+    });
+    assert.equal(backupFailed.status, "filter_failed");
+    assert.equal(backupFailed.filter_check_block_domain, "ads.shared.test");
+    setDomainDecisionProbeForTests(null);
+
+    // Only an account with no learned BLOCK verdict anywhere shows
+    // unverified; connectivity is still checked.
+    const emptyDb = createDb();
+    await seedProfile(emptyDb.db, "pe", "owner-e", sharedSettings);
+    await migrateOwnerToRegistry(emptyDb.db, "owner-e");
+    const emptyModel = new DnsRegistryModel(emptyDb.db);
+    const emptyTeacher = (await emptyModel.listByOwner("owner-e")).find((e) => e.url === TEACHER)!;
+    const emptyProbed: string[] = [];
+    setDomainDecisionProbeForTests(async (_url, domain) => {
+      emptyProbed.push(domain);
+      return observeDnsPacket(packet(domain));
+    });
+    const unverified = await runRegistryHealthCheck({
+      db: emptyDb.db, entry: emptyTeacher, quotaProfileId: "pe"
+    });
+    assert.equal(unverified.status, "reachable");
+    assert.equal(unverified.reason, "filtering_unverified");
+    assert.equal(unverified.filter_check_source, null);
+    assert.deepEqual(emptyProbed, ["example.com"],
+      "account with no verdicts at all falls back to the connectivity probe");
+    assert.equal(await emptyModel.getSharedFilterCheck("owner-e"), null);
+    setDomainDecisionProbeForTests(null);
+
+    // Upgrade seeding: an entry's pre-0097 pinned auto question becomes
+    // the shared question instead of changing under the account.
+    const seedDb = createDb();
+    await seedProfile(seedDb.db, "pf", "owner-f", sharedSettings);
+    await migrateOwnerToRegistry(seedDb.db, "owner-f");
+    const seedModel = new DnsRegistryModel(seedDb.db);
+    const seedEntries = await seedModel.listByOwner("owner-f");
+    const seedPrimary = seedEntries.find((e) => e.url === TEACHER)!;
+    const seedBackup = seedEntries.find((e) => e.url === TEACHER2)!;
+    await seedModel.update("owner-f", seedPrimary.id, {
+      health_status: "healthy",
+      filter_check_source: "auto",
+      filter_check_block_domain: "ads.pinned.test",
+      filter_check_allow_domain: "ok.pinned.test",
+      filter_check_last_probed: "block"
+    }, t1);
+    setDomainDecisionProbeForTests(async (url, domain) => {
+      if (domain === "ads.pinned.test" && url.includes("nextdns")) return observeDnsPacket(packet(domain, 3));
+      return observeDnsPacket(packet(domain));
+    });
+    const seededResult = await runRegistryHealthCheck({
+      db: seedDb.db, entry: seedBackup, quotaProfileId: "pf"
+    });
+    assert.equal(seededResult.status, "healthy");
+    assert.equal(seededResult.filter_check_block_domain, "ads.pinned.test",
+      "pre-0097 pinned question seeds the shared question for every entry");
+    assert.equal((await seedModel.getSharedFilterCheck("owner-f"))?.block_domain, "ads.pinned.test");
     setDomainDecisionProbeForTests(null);
   }
 

@@ -255,6 +255,19 @@ assert.equal(lookup(locales[1].data, "dnsManagement.filterManualOverride"),
   "進階：手動指定（不填就自動）");
 assert.ok(lookup(locales[1].data, "dnsManagement.filterCheckHelp")!.includes("只問封鎖網域一次"));
 assert.ok(lookup(locales[1].data, "dnsManagement.filterCheckHelp")!.includes("不用設定"));
+// One shared question per account: copy must say every filtering entry
+// shares it, and "no verdicts" wording is about the whole account,
+// never about a single entry lacking its own question.
+assert.ok(lookup(locales[1].data, "dnsManagement.filterCheckHelp")!.includes("所有 DNS 過濾共用同一題"));
+assert.ok(lookup(locales[1].data, "dnsManagement.filterCheckAutoBlockDomain")!.includes("共用同一題"));
+assert.ok(lookup(locales[0].data, "dnsManagement.filterCheckHelp")!.includes("shares it"));
+for (const key of [
+  "dnsManagement.filteringUnverifiedNoDomains", "dnsManagement.reasonFilteringUnverified",
+  "dnsManagement.filterCheckNoDomainYet", "dnsManagement.autoFailoverPending"
+]) {
+  assert.ok(lookup(locales[1].data, key)!.includes("這個帳號"), `${key} scopes no-verdicts to the account`);
+  assert.ok(lookup(locales[0].data, key)!.toLowerCase().includes("this account"), `${key} scopes no-verdicts to the account (en)`);
+}
 assert.ok(lookup(locales[1].data, "dnsManagement.autoFailoverPending")!.includes("不用設定任何東西"));
 const refsPanel = read("../src/views/SettingsView/components/DnsRefsPanel.tsx");
 assert.ok(refsPanel.includes("autoFailoverReady"), "failover warning keyed on auto test domain");

@@ -38,6 +38,10 @@ import {
   syncOwnerProfiles
 } from "../../lib/dnsRegistry/sync";
 import { runRegistryHealthCheck } from "../../lib/dnsRegistry/health";
+import {
+  resolveSharedFilterCheck,
+  type SharedFilterCheckDomains
+} from "../../lib/dnsRegistry/filterCheck";
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -82,12 +86,32 @@ async function publicEntry(
   ownerId: string,
   entry: DnsRegistryEntry,
   usage: Map<string, number>,
-  groups?: DnsRegistryGroup[]
+  groups?: DnsRegistryGroup[],
+  sharedFilterCheck?: SharedFilterCheckDomains | null
 ) {
   const references = await referencesForEntry(env.DB, ownerId, entry.id, entry.url);
   const groupList = groups ?? await new DnsRegistryModel(env.DB).listGroups(ownerId).catch(() => []);
   const group = groupList.find((g) => g.account_group === entry.account_group);
   const isPrimary = references.some((r) => r.teacher_order === 0);
+  // What this entry verifies against: its last round's record when it
+  // has one, otherwise the manual group override, otherwise the
+  // account's one shared auto-picked question — so a backup that has
+  // never been checked yet still shows the question it will be asked,
+  // instead of claiming no test domain exists.
+  const filtering = isFilteringKind(entry.kind);
+  const filterCheck = !filtering
+    ? { source: null, block: null, allow: null }
+    : entry.filter_check_source
+      ? {
+          source: entry.filter_check_source,
+          block: entry.filter_check_block_domain ?? null,
+          allow: entry.filter_check_allow_domain ?? null
+        }
+      : group?.health_block_domain
+        ? { source: "manual" as const, block: group.health_block_domain, allow: group.health_allow_domain ?? null }
+        : sharedFilterCheck
+          ? { source: "auto" as const, block: sharedFilterCheck.blockDomain, allow: sharedFilterCheck.allowDomain }
+          : { source: null, block: null, allow: null };
   return {
     id: entry.id,
     name: entry.name,
@@ -112,12 +136,12 @@ async function publicEntry(
     // and change them where the status is displayed.
     health_block_domain: isFilteringKind(entry.kind) ? (group?.health_block_domain ?? null) : null,
     health_allow_domain: isFilteringKind(entry.kind) ? (group?.health_allow_domain ?? null) : null,
-    // How filtering was last verified and with which domains, so the UI
-    // can say "auto (learned-verdict domains)" vs "manual test domains"
+    // How filtering is verified and with which domains, so the UI can
+    // say "auto (learned-verdict domains)" vs "manual test domains"
     // and list the exact domains probed.
-    filter_check_source: isFilteringKind(entry.kind) ? (entry.filter_check_source ?? null) : null,
-    filter_check_block_domain: isFilteringKind(entry.kind) ? (entry.filter_check_block_domain ?? null) : null,
-    filter_check_allow_domain: isFilteringKind(entry.kind) ? (entry.filter_check_allow_domain ?? null) : null,
+    filter_check_source: filterCheck.source,
+    filter_check_block_domain: filterCheck.block,
+    filter_check_allow_domain: filterCheck.allow,
     filter_check_last_probed: isFilteringKind(entry.kind) ? (entry.filter_check_last_probed ?? null) : null,
     usage_month: usage.get(entry.normalized_url) || 0,
     references,
@@ -144,13 +168,23 @@ export async function handleDnsRegistryRequest(
   try {
     if (!sub && request.method === "GET") {
       await migrateOwnerToRegistry(env.DB, user.id, env);
+      // Pick (or seed) the account's shared test question so every
+      // filtering entry shows the same question and profile failover
+      // health materializes even before the next probe round.
+      const sharedFilterCheck = await resolveSharedFilterCheck(env.DB, user.id).catch(() => null);
+      if (sharedFilterCheck) await syncOwnerProfiles(env.DB, user.id, env).catch(() => []);
       const usage = await usageByUrl(env, user.id);
       const entries = await model.listByOwner(user.id);
       const groups = await model.listGroups(user.id);
       const telegram = await model.getTelegram(user.id);
       return json({
-        entries: await Promise.all(entries.map((e) => publicEntry(env, user.id, e, usage, groups))),
+        entries: await Promise.all(
+          entries.map((e) => publicEntry(env, user.id, e, usage, groups, sharedFilterCheck))
+        ),
         builtins: await Promise.all(builtinDnsEntries(env).map((e) => publicEntry(env, user.id, e, usage, groups))),
+        shared_filter_check: sharedFilterCheck
+          ? { block_domain: sharedFilterCheck.blockDomain, allow_domain: sharedFilterCheck.allowDomain }
+          : null,
         groups: groups.map((g) => ({
           ...g,
           usage_month: entries
@@ -346,9 +380,11 @@ export async function handleDnsRegistryRequest(
             fields.url = checked.url;
             fields.normalized_url = checked.url;
             fields.kind = checked.kind;
-            // Health and pinned auto-check domains belong to the old URL;
-            // learned verdicts are fingerprint-namespaced by URL, so the
-            // new URL starts with none until it earns its own.
+            // This entry's health record belongs to the old URL, so it
+            // resets and the immediate re-check below re-verifies from
+            // scratch. The shared test question is the account's, not
+            // this entry's, and is not cleared: the new URL is asked
+            // the same question as every other filtering entry.
             fields.health_status = "unknown";
             fields.last_check_at = null;
             fields.last_success_at = null;

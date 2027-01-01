@@ -72,7 +72,8 @@ export function profileEndpointIntervalSec(
 
 /**
  * Check one endpoint for a profile. Registry entries are probed once per
- * DNS with their own system-picked test domain (manual override wins),
+ * DNS with the account's one shared system-picked test question
+ * (manual override wins),
  * and the result is mirrored into the profile health row the selector
  * reads — so failover switching works with auto domains and never needs
  * manual test domains. Non-registry (legacy) endpoints use the shared
