@@ -1689,7 +1689,7 @@
     "flowRulesLink": "打开规则与已学判定",
     "flowFilterLink": "打开外部过滤名单",
     "flowTeacher": "DNS 过滤",
-    "flowAllow": "放行后由谁查答案",
+    "flowAllow": "放行后的DNS解析",
     "flowResponse": "响应内容怎么调整",
     "flowBlock": "没答案或被拦截时怎么办",
     "teacherOrder": "DNS 过滤顺序",

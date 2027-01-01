@@ -416,7 +416,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
     },
     {
       id: "allow",
-      title: t("dnsManagement.flowAllow", "Who resolves allowed domains"),
+      title: t("dnsManagement.flowAllow", "DNS resolution after allow"),
       summary: `${t("dnsManagement.primaryResolver", "Primary resolver")}: ${refs.allow_resolver_ids[0] ? displayName(refs.allow_resolver_ids[0]) : "Google"} · ${t("dnsManagement.backupResolver", "Backup resolver")}: ${refs.allow_resolver_ids[1] ? displayName(refs.allow_resolver_ids[1]) : t("dnsManagement.none", "None")} · ${t("dnsManagement.generalUpstream", "General upstream")}: ${refs.upstream_id ? displayName(refs.upstream_id) : t("dnsManagement.defaultUpstream", "Default (Cloudflare)")}`
     },
     {

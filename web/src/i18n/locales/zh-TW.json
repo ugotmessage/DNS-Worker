@@ -1696,7 +1696,7 @@
     "flowRulesLink": "開啟規則與已學判定",
     "flowFilterLink": "開啟外部過濾名單",
     "flowTeacher": "DNS 過濾",
-    "flowAllow": "放行後由誰查答案",
+    "flowAllow": "放行後的DNS解析",
     "flowResponse": "回應內容怎麼調整",
     "flowBlock": "沒答案或被封鎖時怎麼辦",
     "teacherOrder": "DNS 過濾順序",

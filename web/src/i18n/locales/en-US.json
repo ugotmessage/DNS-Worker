@@ -1696,7 +1696,7 @@
     "flowRulesLink": "Open rules and learned verdicts",
     "flowFilterLink": "Open external filter lists",
     "flowTeacher": "DNS filtering",
-    "flowAllow": "Who resolves allowed domains",
+    "flowAllow": "DNS resolution after allow",
     "flowResponse": "How the response is adjusted",
     "flowBlock": "When there's no answer or it's blocked",
     "teacherOrder": "DNS filtering order",
