@@ -8,6 +8,7 @@ import { handleProfileListsRequest } from "./profiles/lists";
 import { handleProfileLogsAndAnalyticsRequest } from "./profiles/logs";
 import { handleProfileE2eeRequest } from "./profiles/e2ee";
 import { handleProfileDomainDecisionsRequest } from "./profiles/domainDecisions";
+import { handleProfileNextDnsFailoverRequest } from "./profiles/nextdnsFailover";
 
 export async function handleProfilesRequest(request: Request, env: Env, user: User | null, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
@@ -51,6 +52,8 @@ export async function handleProfilesRequest(request: Request, env: Env, user: Us
         return handleProfileE2eeRequest(request, env, user, profile, pathParts, ctx);
       case 'domain-decisions':
         return handleProfileDomainDecisionsRequest(request, env, user, profile, pathParts, ctx);
+      case 'nextdns-failover':
+        return handleProfileNextDnsFailoverRequest(request, env, user, profile, pathParts, ctx);
       default:
         return new Response("Not Found", { status: 404 });
     }

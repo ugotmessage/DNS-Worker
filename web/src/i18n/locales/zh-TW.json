@@ -550,6 +550,44 @@
         "unknown_policy": "未知政策",
         "unavailable": "分類器無法使用"
       }
+    },
+    "failover": {
+      "title": "NextDNS 來源與備援",
+      "subtitle": "新增具名 NextDNS 連結，用兩個測試網域確認過濾，並保持備援可用。連結只出現在此表單。",
+      "sourceName": "來源名稱",
+      "sourceUrl": "NextDNS DoH 連結",
+      "accountGroup": "帳號群組",
+      "enabled": "啟用",
+      "remove": "移除",
+      "addSource": "新增 NextDNS 來源",
+      "blockDomain": "必須被封鎖的主機名稱",
+      "allowDomain": "必須能解析的主機名稱",
+      "primaryInterval": "主用檢查間隔（秒）",
+      "backupInterval": "備援檢查間隔（秒）",
+      "monthlyBudget": "可選的每月查詢預算",
+      "autoQuota": "達到自訂預算後自動切換",
+      "designatedBackup": "預算切換用的已驗證備援",
+      "none": "無",
+      "telegramEnable": "發送 Telegram 通知",
+      "chatId": "Telegram Chat ID",
+      "botToken": "Telegram Bot Token",
+      "tokenConfigured": "伺服器已保存 Token，留空表示不變更。",
+      "tokenHelp": "Token 只存在伺服器，不會再顯示。",
+      "activeSource": "目前來源",
+      "observing": "觀察中",
+      "predicted": "預估月底",
+      "save": "儲存來源",
+      "checkNow": "立即檢查",
+      "telegramTest": "發送 Telegram 測試",
+      "clearLearned": "清除第一組來源的學習結果",
+      "loadFailed": "無法載入 NextDNS 備援設定",
+      "saveFailed": "無法儲存 NextDNS 備援設定",
+      "errors": {
+        "nextdns_host_required": "每組來源都必須是 NextDNS HTTPS 連結。",
+        "invalid_health_domains": "健康檢查需要兩個不同的主機名稱，不會抓取網址。",
+        "health_domains_must_differ": "應封鎖與應放行的測試網域必須不同。",
+        "designated_backup_required": "開啟預算切換前請先指定已驗證備援。"
+      }
     }
   },
   "analytics": {

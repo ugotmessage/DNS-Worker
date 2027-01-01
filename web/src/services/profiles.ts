@@ -451,6 +451,98 @@ export async function saveDomainDecisionOverride(
   if (!res.ok) throw new Error(await res.text());
 }
 
+export interface NextDnsFailoverConfig {
+  endpoints: Array<{
+    id: string;
+    name: string;
+    url: string;
+    enabled: boolean;
+    order: number;
+    account_group: string;
+  }>;
+  health: {
+    expected_block_domain: string;
+    expected_allow_domain: string;
+    primary_interval_sec: number;
+    backup_interval_sec: number;
+  } | null;
+  quota: {
+    monthly_budget?: number;
+    auto_failover_on_threshold: boolean;
+    designated_backup_id?: string;
+    alert_threshold: number;
+  };
+  telegram: {
+    enabled: boolean;
+    chat_id: string;
+    token_configured: boolean;
+  };
+  status: {
+    active_endpoint_id: string | null;
+    active_endpoint_name: string | null;
+    all_unavailable: boolean;
+    health: Array<{
+      endpoint_id: string;
+      status: string;
+      last_check_at: number | null;
+      last_success_at: number | null;
+      consecutive_failures: number;
+      consecutive_successes: number;
+    }>;
+  };
+  usage: Array<{
+    account_group: string;
+    month: string;
+    used: number;
+    budget: number | null;
+    predicted_month_end: number | null;
+    observing: boolean;
+    endpoints: Array<{ id: string; name: string; month_visits: number }>;
+  }>;
+}
+
+export async function getNextDnsFailover(profileId: string): Promise<NextDnsFailoverConfig> {
+  const res = await profileFetch(`/api/profiles/${profileId}/nextdns-failover`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function updateNextDnsFailover(profileId: string, payload: Record<string, unknown>): Promise<void> {
+  const res = await profileFetch(`/api/profiles/${profileId}/nextdns-failover`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+export async function checkNextDnsFailover(profileId: string, endpointId?: string): Promise<void> {
+  const res = await profileFetch(`/api/profiles/${profileId}/nextdns-failover/check`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(endpointId ? { endpoint_id: endpointId } : {}),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+export async function clearNextDnsLearned(profileId: string, endpointId: string): Promise<void> {
+  const res = await profileFetch(`/api/profiles/${profileId}/nextdns-failover/clear-learned`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ endpoint_id: endpointId }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+export async function testNextDnsTelegram(profileId: string): Promise<void> {
+  const res = await profileFetch(`/api/profiles/${profileId}/nextdns-failover/telegram-test`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
 export async function resetDomainDecisionOverride(profileId: string, input: string): Promise<void> {
   const res = await profileFetch(`/api/profiles/${profileId}/domain-decisions/override`, {
     method: "DELETE",

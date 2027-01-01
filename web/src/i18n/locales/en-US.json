@@ -550,6 +550,44 @@
         "unknown_policy": "Unknown policy",
         "unavailable": "Classifier unavailable"
       }
+    },
+    "failover": {
+      "title": "NextDNS sources and failover",
+      "subtitle": "Add named NextDNS links, verify filtering with two hostnames, and keep backups ready. URLs stay on this form.",
+      "sourceName": "Source name",
+      "sourceUrl": "NextDNS DoH URL",
+      "accountGroup": "Account group",
+      "enabled": "Enabled",
+      "remove": "Remove",
+      "addSource": "Add NextDNS source",
+      "blockDomain": "Hostname that must be blocked",
+      "allowDomain": "Hostname that must resolve",
+      "primaryInterval": "Primary check interval (seconds)",
+      "backupInterval": "Backup check interval (seconds)",
+      "monthlyBudget": "Optional monthly query budget",
+      "autoQuota": "Fail over when the configured budget is reached",
+      "designatedBackup": "Verified backup for budget failover",
+      "none": "None",
+      "telegramEnable": "Send Telegram alerts",
+      "chatId": "Telegram Chat ID",
+      "botToken": "Telegram Bot Token",
+      "tokenConfigured": "A token is stored on the server. Leave blank to keep it.",
+      "tokenHelp": "Stored on the server and never shown again.",
+      "activeSource": "Active source",
+      "observing": "Observing",
+      "predicted": "Predicted month-end",
+      "save": "Save sources",
+      "checkNow": "Check now",
+      "telegramTest": "Send Telegram test",
+      "clearLearned": "Clear learned results for first source",
+      "loadFailed": "Failed to load NextDNS failover settings",
+      "saveFailed": "Failed to save NextDNS failover settings",
+      "errors": {
+        "nextdns_host_required": "Each source URL must be a NextDNS HTTPS link.",
+        "invalid_health_domains": "Health checks need two different hostnames, not URLs to fetch.",
+        "health_domains_must_differ": "The blocked and allowed test hostnames must be different.",
+        "designated_backup_required": "Choose a verified backup before enabling budget failover."
+      }
     }
   },
   "analytics": {

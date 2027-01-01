@@ -260,7 +260,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ profileId, toaster
               <tbody>
                 {(data.nextdns_urls?.urls || []).map((row) => (
                   <tr key={row.upstream_url || "unlabeled"} className="border-t border-gray-100 dark:border-gray-800">
-                    <td className="py-2 pr-3 break-all dark:text-white">{row.upstream_url || t("analytics.nextdnsUrlUnlabeled")}</td>
+                    <td className="py-2 pr-3 break-all dark:text-white">{row.source_name || row.upstream_url || t("analytics.nextdnsUrlUnlabeled")}</td>
                     <td className="py-2 pr-3 font-semibold dark:text-white">{row.range_visits.toLocaleString()}</td>
                     <td className="py-2 pr-3 dark:text-white">{row.month_visits.toLocaleString()} / {row.limit.toLocaleString()}</td>
                     <td className={`py-2 ${row.month_visits >= row.limit * 0.8 ? "text-amber-600 dark:text-amber-400" : "dark:text-white"}`}>

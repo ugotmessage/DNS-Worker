@@ -267,6 +267,30 @@ export interface ProfileSettings {
     classifier_url?: string;
     learning_enabled?: boolean;
     unknown_policy?: "BLOCK" | "FAIL";
+    endpoints?: Array<{
+      id: string;
+      name: string;
+      url: string;
+      enabled: boolean;
+      order: number;
+      account_group: string;
+    }>;
+    health?: {
+      expected_block_domain: string;
+      expected_allow_domain: string;
+      primary_interval_sec: number;
+      backup_interval_sec: number;
+    };
+    quota?: {
+      monthly_budget?: number;
+      auto_failover_on_threshold?: boolean;
+      designated_backup_id?: string;
+      alert_threshold?: number;
+    };
+    telegram?: {
+      enabled?: boolean;
+      chat_id?: string;
+    };
   };
 }
 

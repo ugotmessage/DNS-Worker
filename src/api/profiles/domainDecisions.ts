@@ -7,9 +7,9 @@ import { previewDomainDecision } from "../../lib/domainDecisions/engine";
 import { normalizeDecisionHostname } from "../../lib/domainDecisions/normalize";
 import { fingerprintClassifierConfig } from "../../lib/domainDecisions/fingerprint";
 import {
-  readDomainDecisionSettings,
-  sanitizeDomainDecisionSettings
+  readDomainDecisionSettings
 } from "../../lib/domainDecisions/settings";
+import { invalidateLearnedForSettings, sanitizePersistedDomainDecisions } from "../../lib/nextdnsFailover/persist";
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -81,23 +81,17 @@ export async function handleProfileDomainDecisionsRequest(
     } catch {
       return json({ error: "invalid_json" }, 400);
     }
-    const sanitized = sanitizeDomainDecisionSettings(body);
+    const sanitized = sanitizePersistedDomainDecisions(body, settings.domain_decisions);
     if (!sanitized.ok) {
       return json({ error: sanitized.error }, 400);
     }
-    const previousUrl = feature.classifier_url || "";
     const nextSettings: ProfileSettings = {
       ...settings,
       domain_decisions: sanitized.value
     };
     try {
       await new ProfileModel(env.DB).updateSettings(profileId, nextSettings);
-      if (sanitized.value.classifier_url) {
-        const fp = await fingerprintClassifierConfig(sanitized.value.classifier_url);
-        await model.deleteLearnedExceptFingerprint(profileId, fp);
-      } else if (previousUrl) {
-        await model.deleteLearnedForProfile(profileId);
-      }
+      await invalidateLearnedForSettings(model, profileId, nextSettings);
     } catch {
       return json({ error: "authorization_store_unavailable" }, 503);
     }

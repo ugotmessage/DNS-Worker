@@ -9,6 +9,7 @@ import { syncAllAccessKeysSnapshotToDo } from './lib/accessKeyRegistry';
 
 import { SystemSettingsModel } from './models/systemSettings';
 import { resolveLogRetentionLimits } from './constants/presets';
+import { runNextDnsFailoverJobs } from './lib/nextdnsFailover/jobs';
 
 /** In-memory throttle tracker for cron cleanup phase across executions in the same isolate */
 let lastCleanupMemoryTs = 0;
@@ -212,6 +213,13 @@ export async function handleScheduled(
       }
     } catch (e: unknown) {
       console.error("[Cron] Unified global list sync failed:", e);
+    }
+
+    // ── NEXTDNS HEALTH / FAILOVER / TELEGRAM ────────────────────────────────
+    try {
+      await runNextDnsFailoverJobs(env);
+    } catch (e: unknown) {
+      console.error("[Cron] NextDNS failover jobs failed:", e);
     }
   } catch (e: unknown) {
     const errorMsg = e instanceof Error ? e.message : String(e);

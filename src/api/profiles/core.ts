@@ -18,9 +18,9 @@ import {
 } from "../../lib/accessKeyRegistry";
 import { ensureDemoDataSeeded } from "../../lib/demoMode";
 import { getRequestHttpVersion, resolveDohProtocol } from "../../lib/httpVersion";
-import { sanitizeDomainDecisionSettings } from "../../lib/domainDecisions/settings";
 import { DomainDecisionModel } from "../../models/domainDecision";
-import { fingerprintClassifierConfig } from "../../lib/domainDecisions/fingerprint";
+import { invalidateLearnedForSettings, sanitizePersistedDomainDecisions } from "../../lib/nextdnsFailover/persist";
+import { configuredClassifierUrls } from "../../lib/nextdnsFailover/settings";
 
 /**
  * Handle requests to /api/profiles (without specific profile ID)
@@ -281,7 +281,7 @@ export async function handleProfilesCoreRequest(
     } catch {}
 
     if (newSettings.domain_decisions !== undefined) {
-      const sanitized = sanitizeDomainDecisionSettings(newSettings.domain_decisions);
+      const sanitized = sanitizePersistedDomainDecisions(newSettings.domain_decisions, oldDomainDecisions);
       if (!sanitized.ok) {
         return new Response("Invalid domain_decisions configuration.", { status: 400 });
       }
@@ -327,17 +327,11 @@ export async function handleProfilesCoreRequest(
 
     await profileModel.updateSettings(profileId, newSettings);
 
-    const previousClassifier = typeof oldDomainDecisions?.classifier_url === "string" ? oldDomainDecisions.classifier_url : "";
-    const nextClassifier = typeof newSettings.domain_decisions?.classifier_url === "string" ? newSettings.domain_decisions.classifier_url : "";
-    if (previousClassifier !== nextClassifier) {
+    const previousUrls = configuredClassifierUrls({ ...(JSON.parse(oldProfile?.settings || "{}") as ProfileSettings) }).join("\0");
+    const nextUrls = configuredClassifierUrls(newSettings).join("\0");
+    if (previousUrls !== nextUrls) {
       try {
-        const decisionModel = new DomainDecisionModel(env.DB);
-        if (nextClassifier) {
-          const fp = await fingerprintClassifierConfig(nextClassifier);
-          await decisionModel.deleteLearnedExceptFingerprint(profileId, fp);
-        } else {
-          await decisionModel.deleteLearnedForProfile(profileId);
-        }
+        await invalidateLearnedForSettings(new DomainDecisionModel(env.DB), profileId, newSettings);
       } catch (e: any) {
         console.error("[Profile] Failed to invalidate learned domain decisions:", e?.message || e);
       }

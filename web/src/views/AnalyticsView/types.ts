@@ -34,6 +34,7 @@ export interface AnalyticsData {
     recorded_since: number | null;
     urls: {
       upstream_url: string;
+      source_name?: string;
       range_visits: number;
       month_visits: number;
       limit: number;

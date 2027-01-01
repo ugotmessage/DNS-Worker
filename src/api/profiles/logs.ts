@@ -12,6 +12,7 @@ import { ensureDemoLogsForWindow } from "../../lib/demoMode";
 import { resolveLogRetentionLimits } from "../../constants/presets";
 import { nextDnsUrlFromSettings, readNextDnsQuota, readNextDnsUrlStats } from "../../lib/nextdnsQuota";
 import { readDecisionBreakdown } from "../../lib/decisionStats";
+import { applyNextDnsDisplayNames, applyNextDnsUrlStatNames, namespacedNextDnsLabel } from "../../lib/nextdnsFailover/display";
 
 /**
  * Handle logs and analytics requests to /api/profiles/:id/logs and /api/profiles/:id/analytics
@@ -131,7 +132,7 @@ export async function handleProfileLogsAndAnalyticsRequest(
           reason,
           export: true
         });
-        return new Response(JSON.stringify(results), {
+        return new Response(JSON.stringify(applyNextDnsDisplayNames(settings, results as Array<{ nextdns_url?: string | null }>)), {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', 'Vary': 'Authorization' }
     });
       }
@@ -148,7 +149,10 @@ export async function handleProfileLogsAndAnalyticsRequest(
       if (!logDetail) {
         return new Response("Log Not Found", { status: 404 });
       }
-      return new Response(JSON.stringify(logDetail), {
+      return new Response(JSON.stringify({
+        ...logDetail,
+        nextdns_url: namespacedNextDnsLabel(settings, (logDetail as { nextdns_url?: string | null }).nextdns_url) ?? (logDetail as { nextdns_url?: string | null }).nextdns_url
+      }), {
         headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', 'Vary': 'Authorization' }
       });
     }
@@ -180,7 +184,7 @@ export async function handleProfileLogsAndAnalyticsRequest(
       geo_country: geoCountry,
       reason
     });
-    return new Response(JSON.stringify(results), {
+    return new Response(JSON.stringify(applyNextDnsDisplayNames(settings, results as Array<{ nextdns_url?: string | null }>)), {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', 'Vary': 'Authorization' }
     });
   }
@@ -346,7 +350,7 @@ export async function handleProfileLogsAndAnalyticsRequest(
     const payload = {
       ...analytics,
       nextdns_quota: await readNextDnsQuota(env.DB, profileId, nextDnsUrlFromSettings(settings)),
-      nextdns_urls: await readNextDnsUrlStats(env.DB, profileId, since, until, nextDnsUrlFromSettings(settings)),
+      nextdns_urls: applyNextDnsUrlStatNames(settings, await readNextDnsUrlStats(env.DB, profileId, since, until, nextDnsUrlFromSettings(settings))),
       decision_breakdown: await readDecisionBreakdown(env.DB, profileId, since, until, accessPointId)
     };
 

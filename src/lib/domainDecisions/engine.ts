@@ -2,15 +2,29 @@ import { D1Database } from "@cloudflare/workers-types";
 import { Context, ProfileSettings, Rule } from "../../types";
 import { DNSFilter } from "../filtering";
 import { DomainDecisionModel, StoredVerdict } from "../../models/domainDecision";
-import { GOOGLE_DOH_RESOLVER_URL } from "./constants";
-import { classifyObservations, ClassificationResult } from "./classify";
+import { ClassificationResult } from "./classify";
 import { fingerprintClassifierConfig } from "./fingerprint";
 import { normalizeDecisionHostname } from "./normalize";
-import { DnsObservation } from "./observe";
-import { noteClassifierCall, probeDnsEndpoint } from "./probe";
 import { readDomainDecisionSettings } from "./settings";
-import { isNextDnsUrl, type NextDnsQuotaScope } from "../nextdnsQuota";
-import { markAskedNextDns } from "../decisionStats";
+import {
+  classifyDomain,
+  classifyDomainWithDeadline,
+  resetDomainDecisionInflightForTests
+} from "../nextdnsFailover/classify";
+import { CLASSIFY_FAILOVER_DEADLINE_MS } from "../nextdnsFailover/constants";
+import { failoverNowMs } from "../nextdnsFailover/clock";
+import { selectActiveSource, sourceMayLearnAllow } from "../nextdnsFailover/selector";
+import {
+  healthChecksEnabled,
+  multiEndpointFailoverEnabled,
+  readFailoverSettings,
+  resolvedEndpoints,
+  type NextDnsEndpointConfig
+} from "../nextdnsFailover/settings";
+import { pipelineCache } from "../../pipeline/cache";
+
+export { resetDomainDecisionInflightForTests };
+export type { ClassificationResult };
 
 export type ResolutionPath =
   | "feature_disabled"
@@ -46,56 +60,6 @@ export interface LiveDecision {
   persistLearned?: StoredVerdict;
 }
 
-const inflightClassifications = new Map<string, Promise<ClassificationResult>>();
-
-export function resetDomainDecisionInflightForTests(): void {
-  inflightClassifications.clear();
-}
-
-async function classifyDomain(
-  classifierUrl: string,
-  domain: string,
-  quota?: NextDnsQuotaScope,
-  context?: Context
-): Promise<ClassificationResult> {
-  if (isNextDnsUrl(classifierUrl)) markAskedNextDns(context, classifierUrl);
-  const key = `${classifierUrl}\0${domain}`;
-  const existing = inflightClassifications.get(key);
-  if (existing) return existing;
-
-  const pending = (async () => {
-    noteClassifierCall();
-    const classifierA = await probeDnsEndpoint(classifierUrl, domain, "A", quota, context);
-    let classifierObs: DnsObservation = classifierA;
-    if (classifierA.ok && classifierA.rcode === 0 && classifierA.answers.every((a) => a.type !== "A" && a.type !== "AAAA")) {
-      const classifierAaaa = await probeDnsEndpoint(classifierUrl, domain, "AAAA", quota, context);
-      if (classifierAaaa.ok) classifierObs = classifierAaaa.answers.length ? classifierAaaa : classifierA;
-    }
-
-    const needsOrdinary =
-      classifierObs.ok &&
-      (classifierObs.rcode === 3 ||
-        (classifierObs.rcode === 0 &&
-          !classifierObs.answers.some((a) => a.type === "A" || a.type === "AAAA")));
-
-    let ordinary: DnsObservation | null = null;
-    if (needsOrdinary) {
-      const ordinaryA = await probeDnsEndpoint(GOOGLE_DOH_RESOLVER_URL, domain, "A", undefined, context);
-      ordinary = ordinaryA;
-      if (ordinaryA.ok && ordinaryA.rcode === 0 && !ordinaryA.answers.some((a) => a.type === "A" || a.type === "AAAA")) {
-        ordinary = await probeDnsEndpoint(GOOGLE_DOH_RESOLVER_URL, domain, "AAAA", undefined, context);
-      }
-    }
-
-    return classifyObservations(classifierObs, ordinary);
-  })().finally(() => {
-    inflightClassifications.delete(key);
-  });
-
-  inflightClassifications.set(key, pending);
-  return pending;
-}
-
 function findCustomRule(domain: string, rules: Rule[]): Rule | null {
   const active = rules.filter((r) => r.enabled !== 0 && r.enabled !== false);
   const allow = active.filter((r) => r.type === "ALLOW");
@@ -105,6 +69,23 @@ function findCustomRule(domain: string, rules: Rule[]): Rule | null {
   if (redirectMatch) return redirectMatch;
   const block = active.filter((r) => r.type === "BLOCK");
   return DNSFilter.findMatch(domain, block);
+}
+
+async function learnedAcrossSources(
+  model: DomainDecisionModel,
+  profileId: string,
+  endpoints: NextDnsEndpointConfig[],
+  domain: string
+): Promise<{ byId: Map<string, StoredVerdict>; anyBlock: boolean }> {
+  const byId = new Map<string, StoredVerdict>();
+  let anyBlock = false;
+  for (const endpoint of endpoints) {
+    const fp = await fingerprintClassifierConfig(endpoint.url);
+    const verdict = (await model.getLearned(profileId, fp, domain))?.verdict ?? null;
+    if (verdict) byId.set(endpoint.id, verdict);
+    if (verdict === "BLOCK") anyBlock = true;
+  }
+  return { byId, anyBlock };
 }
 
 export async function previewDomainDecision(opts: {
@@ -121,14 +102,30 @@ export async function previewDomainDecision(opts: {
   const feature = readDomainDecisionSettings(opts.settings);
   const custom = findCustomRule(normalized.hostname, opts.rules);
   const model = new DomainDecisionModel(opts.db);
+  const failover = readFailoverSettings(opts.settings);
+  const endpoints = resolvedEndpoints(opts.settings);
+  const active = multiEndpointFailoverEnabled(failover) || healthChecksEnabled(failover)
+    ? (await selectActiveSource({
+      db: opts.db,
+      profileId: opts.profileId,
+      failover,
+      endpoints,
+      allowRetest: false
+    })).endpoint
+    : null;
+  const classifierUrl = active?.url || feature.classifier_url;
 
   let override: StoredVerdict | null = null;
   let learned: StoredVerdict | null = null;
   try {
     override = (await model.getOverride(opts.profileId, normalized.hostname))?.verdict ?? null;
-    if (feature.classifier_url) {
-      const fp = await fingerprintClassifierConfig(feature.classifier_url);
+    if (classifierUrl) {
+      const fp = await fingerprintClassifierConfig(classifierUrl);
       learned = (await model.getLearned(opts.profileId, fp, normalized.hostname))?.verdict ?? null;
+    }
+    if ((multiEndpointFailoverEnabled(failover) || healthChecksEnabled(failover)) && endpoints.length) {
+      const across = await learnedAcrossSources(model, opts.profileId, endpoints, normalized.hostname);
+      if (across.anyBlock) learned = "BLOCK";
     }
   } catch {
     return { error: "authorization_store_unavailable" };
@@ -136,10 +133,10 @@ export async function previewDomainDecision(opts: {
 
   let observed: ClassificationResult | null = null;
   let observed_status: DomainDecisionPreview["observed_status"] = "skipped";
-  if (opts.probeClassifier !== false && feature.classifier_url) {
+  if (opts.probeClassifier !== false && classifierUrl) {
     observed_status = "available";
     try {
-      observed = await classifyDomain(feature.classifier_url, normalized.hostname, {
+      observed = await classifyDomain(classifierUrl, normalized.hostname, {
         db: opts.db,
         profileId: opts.profileId
       });
@@ -150,7 +147,7 @@ export async function previewDomainDecision(opts: {
       observed = { verdict: "UNKNOWN", reliability: "none", comparison: "unavailable" };
       observed_status = "unavailable";
     }
-  } else if (!feature.classifier_url) {
+  } else if (!classifierUrl) {
     observed_status = "unavailable";
   }
 
@@ -173,7 +170,6 @@ export async function previewDomainDecision(opts: {
     effective_action = "ALLOW";
     resolution_path = "learned_allow";
   } else if (!feature.learning_enabled) {
-    // Match live DNS: with learning off, unknown names follow unknown_policy.
     effective_action = feature.unknown_policy === "FAIL" ? "FAIL" : "BLOCK";
     resolution_path = "unavailable";
   } else if (observed?.verdict === "BLOCK") {
@@ -192,7 +188,7 @@ export async function previewDomainDecision(opts: {
     discarded_path: normalized.discardedPath,
     feature_enabled: feature.enabled,
     learning_enabled: feature.learning_enabled,
-    classifier_configured: Boolean(feature.classifier_url),
+    classifier_configured: Boolean(classifierUrl),
     observed,
     observed_status,
     learned_verdict: learned,
@@ -225,18 +221,45 @@ export async function resolveLiveDomainDecision(opts: {
   }
 
   const model = new DomainDecisionModel(opts.db);
+  const failover = readFailoverSettings(opts.settings);
+  const failoverOn = multiEndpointFailoverEnabled(failover) || healthChecksEnabled(failover);
+  const endpoints = resolvedEndpoints(opts.settings);
+
   let override: StoredVerdict | null = null;
   let learned: StoredVerdict | null = null;
   let fp = "";
+  let active: NextDnsEndpointConfig | null = null;
 
   try {
     override = (await model.getOverride(opts.profileId, normalized.hostname))?.verdict ?? null;
-    if (feature.classifier_url) {
-      fp = await fingerprintClassifierConfig(feature.classifier_url);
-      learned = (await model.getLearned(opts.profileId, fp, normalized.hostname))?.verdict ?? null;
+    if (!failoverOn) {
+      if (feature.classifier_url) {
+        fp = await fingerprintClassifierConfig(feature.classifier_url);
+        learned = (await model.getLearned(opts.profileId, fp, normalized.hostname))?.verdict ?? null;
+      }
+    } else {
+      const across = await learnedAcrossSources(model, opts.profileId, endpoints, normalized.hostname);
+      if (across.anyBlock) {
+        learned = "BLOCK";
+      } else {
+        const selected = await selectActiveSource({
+          db: opts.db,
+          profileId: opts.profileId,
+          failover,
+          endpoints,
+          allowRetest: false
+        });
+        active = selected.endpoint;
+        if (selected.switched) {
+          await pipelineCache.clear(opts.profileId, false, opts.context?.env);
+        }
+        if (active) {
+          fp = await fingerprintClassifierConfig(active.url);
+          learned = across.byId.get(active.id) ?? null;
+        }
+      }
     }
   } catch {
-    // Fail closed: never downgrade to unfiltered resolution on store errors.
     return { action: "FAIL", path: "unavailable" };
   }
 
@@ -245,39 +268,96 @@ export async function resolveLiveDomainDecision(opts: {
   if (learned === "BLOCK") return { action: "BLOCK", path: "learned_block" };
   if (learned === "ALLOW") return { action: "ALLOW", path: "learned_allow" };
 
-  if (!feature.learning_enabled || !feature.classifier_url) {
+  if (!failoverOn) {
+    if (!feature.learning_enabled || !feature.classifier_url) {
+      return {
+        action: feature.unknown_policy === "FAIL" ? "FAIL" : "BLOCK",
+        path: "unavailable"
+      };
+    }
+
+    let classified: ClassificationResult;
+    try {
+      classified = await classifyDomain(feature.classifier_url, normalized.hostname, {
+        db: opts.db,
+        profileId: opts.profileId
+      }, opts.context);
+    } catch {
+      classified = { verdict: "UNKNOWN", reliability: "none", comparison: "unavailable" };
+    }
+
+    if (classified.verdict === "BLOCK" || classified.verdict === "ALLOW") {
+      try {
+        await model.upsertLearned(opts.profileId, fp, normalized.hostname, classified.verdict);
+      } catch {
+        return { action: "FAIL", path: "unavailable" };
+      }
+      return {
+        action: classified.verdict,
+        path: classified.verdict === "BLOCK" ? "classifier_block" : "classifier_allow",
+        persistLearned: classified.verdict
+      };
+    }
+
+    return {
+      action: feature.unknown_policy === "FAIL" ? "FAIL" : "BLOCK",
+      path: classified.comparison === "unavailable" ? "unavailable" : "unknown_policy"
+    };
+  }
+
+  if (!feature.learning_enabled) {
     return {
       action: feature.unknown_policy === "FAIL" ? "FAIL" : "BLOCK",
       path: "unavailable"
     };
   }
 
-  let classified: ClassificationResult;
-  try {
-    classified = await classifyDomain(feature.classifier_url, normalized.hostname, {
-      db: opts.db,
-      profileId: opts.profileId
-    }, opts.context);
-  } catch {
-    classified = { verdict: "UNKNOWN", reliability: "none", comparison: "unavailable" };
-  }
+  const ordered = endpoints.filter((row) => row.enabled);
+  const startIndex = active ? Math.max(0, ordered.findIndex((row) => row.id === active!.id)) : 0;
+  const candidates = ordered.slice(startIndex).concat(ordered.slice(0, startIndex));
+  const deadline = failoverNowMs() + CLASSIFY_FAILOVER_DEADLINE_MS;
+  let lastUnavailable = false;
 
-  if (classified.verdict === "BLOCK" || classified.verdict === "ALLOW") {
-    try {
-      await model.upsertLearned(opts.profileId, fp, normalized.hostname, classified.verdict);
-    } catch {
-      return { action: "FAIL", path: "unavailable" };
+  for (const endpoint of candidates) {
+    const mayLearn = await sourceMayLearnAllow(opts.db, opts.profileId, endpoint, failover);
+    if (!mayLearn && healthChecksEnabled(failover)) {
+      lastUnavailable = true;
+      continue;
     }
-    return {
-      action: classified.verdict,
-      path: classified.verdict === "BLOCK" ? "classifier_block" : "classifier_allow",
-      persistLearned: classified.verdict
-    };
+    let classified: ClassificationResult;
+    try {
+      classified = await classifyDomainWithDeadline(endpoint.url, normalized.hostname, deadline, {
+        db: opts.db,
+        profileId: opts.profileId
+      }, opts.context);
+    } catch {
+      classified = { verdict: "UNKNOWN", reliability: "none", comparison: "unavailable" };
+    }
+    if (classified.comparison === "unavailable") {
+      lastUnavailable = true;
+      continue;
+    }
+    if (classified.verdict === "BLOCK" || classified.verdict === "ALLOW") {
+      if (classified.verdict === "ALLOW" && !mayLearn) {
+        lastUnavailable = true;
+        continue;
+      }
+      try {
+        const endpointFp = await fingerprintClassifierConfig(endpoint.url);
+        await model.upsertLearned(opts.profileId, endpointFp, normalized.hostname, classified.verdict);
+      } catch {
+        return { action: "FAIL", path: "unavailable" };
+      }
+      return {
+        action: classified.verdict,
+        path: classified.verdict === "BLOCK" ? "classifier_block" : "classifier_allow",
+        persistLearned: classified.verdict
+      };
+    }
   }
 
-  // UNKNOWN / unavailable / ambiguous: never poison learned ALLOW records.
   return {
     action: feature.unknown_policy === "FAIL" ? "FAIL" : "BLOCK",
-    path: classified.comparison === "unavailable" ? "unavailable" : "unknown_policy"
+    path: lastUnavailable ? "unavailable" : "unknown_policy"
   };
 }

@@ -69,7 +69,7 @@ async function runTests() {
     profileId: "p1",
     accessPointId: "ap1",
     startTime: Date.now(),
-    env: { DB: db } as Context["env"],
+    env: { DB: db } as unknown as Context["env"],
     ctx: {
       waitUntil(promise: Promise<unknown>) {
         pending.push(promise);

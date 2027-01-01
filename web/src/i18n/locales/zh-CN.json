@@ -546,6 +546,44 @@
         "unknown_policy": "未知策略",
         "unavailable": "分类器不可用"
       }
+    },
+    "failover": {
+      "title": "NextDNS 来源与备用",
+      "subtitle": "添加具名 NextDNS 链接，用两个测试域名确认过滤，并保持备用可用。链接只出现在此表单。",
+      "sourceName": "来源名称",
+      "sourceUrl": "NextDNS DoH 链接",
+      "accountGroup": "账号分组",
+      "enabled": "启用",
+      "remove": "移除",
+      "addSource": "添加 NextDNS 来源",
+      "blockDomain": "必须被拦截的主机名",
+      "allowDomain": "必须能解析的主机名",
+      "primaryInterval": "主用检查间隔（秒）",
+      "backupInterval": "备用检查间隔（秒）",
+      "monthlyBudget": "可选的每月查询预算",
+      "autoQuota": "达到自定义预算后自动切换",
+      "designatedBackup": "预算切换用的已验证备用",
+      "none": "无",
+      "telegramEnable": "发送 Telegram 通知",
+      "chatId": "Telegram Chat ID",
+      "botToken": "Telegram Bot Token",
+      "tokenConfigured": "服务器已保存 Token，留空表示不变更。",
+      "tokenHelp": "Token 只存在服务器，不会再显示。",
+      "activeSource": "当前来源",
+      "observing": "观察中",
+      "predicted": "预估月底",
+      "save": "保存来源",
+      "checkNow": "立即检查",
+      "telegramTest": "发送 Telegram 测试",
+      "clearLearned": "清除第一组来源的学习结果",
+      "loadFailed": "无法加载 NextDNS 备用设置",
+      "saveFailed": "无法保存 NextDNS 备用设置",
+      "errors": {
+        "nextdns_host_required": "每组来源都必须是 NextDNS HTTPS 链接。",
+        "invalid_health_domains": "健康检查需要两个不同的主机名，不会抓取网址。",
+        "health_domains_must_differ": "应拦截与应放行的测试域名必须不同。",
+        "designated_backup_required": "开启预算切换前请先指定已验证备用。"
+      }
     }
   },
   "analytics": {

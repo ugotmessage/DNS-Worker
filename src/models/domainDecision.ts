@@ -56,8 +56,25 @@ export class DomainDecisionModel {
   }
 
   async deleteLearnedExceptFingerprint(profileId: string, classifierFp: string): Promise<void> {
+    await this.deleteLearnedExceptFingerprints(profileId, [classifierFp]);
+  }
+
+  async deleteLearnedExceptFingerprints(profileId: string, classifierFps: string[]): Promise<void> {
+    const fps = classifierFps.filter(Boolean);
+    if (!fps.length) {
+      await this.deleteLearnedForProfile(profileId);
+      return;
+    }
+    const placeholders = fps.map(() => "?").join(", ");
     await this.db
-      .prepare("DELETE FROM domain_learned_verdicts WHERE profile_id = ? AND classifier_fp != ?")
+      .prepare(`DELETE FROM domain_learned_verdicts WHERE profile_id = ? AND classifier_fp NOT IN (${placeholders})`)
+      .bind(profileId, ...fps)
+      .run();
+  }
+
+  async deleteLearnedForFingerprint(profileId: string, classifierFp: string): Promise<void> {
+    await this.db
+      .prepare("DELETE FROM domain_learned_verdicts WHERE profile_id = ? AND classifier_fp = ?")
       .bind(profileId, classifierFp)
       .run();
   }
