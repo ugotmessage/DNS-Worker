@@ -299,7 +299,8 @@ export async function fetchFromUpstream(
   endpoint: UpstreamEndpointInfo,
   queryRaw: Uint8Array,
   onFetchStart?: () => void,
-  forcePqc?: boolean
+  forcePqc?: boolean,
+  timeoutMs = 5000
 ): Promise<UpstreamTransportResult> {
   const { effectiveUrl, diagMethod, diagTarget } = endpoint;
   const strictPqc = forcePqc ?? isForcePqcEnabled();
@@ -328,7 +329,7 @@ export async function fetchFromUpstream(
     const rawHost = effectiveUrl.replace(/^(tls|dot):\/\//, "");
     const { host: dotHost, port: dotPort } = parseHostAndPort(rawHost, 853);
     void supportsOutboundQuic();
-    answer = await queryDoT(dotHost, dotPort, queryRaw, 5000, strictPqc);
+    answer = await queryDoT(dotHost, dotPort, queryRaw, timeoutMs, strictPqc);
   } else if (
     !effectiveUrl.startsWith("http://") &&
     !effectiveUrl.startsWith("https://")
@@ -336,7 +337,7 @@ export async function fetchFromUpstream(
     // ── Classic DNS (TCP Socket) ──────────────────────────────────────────
     const rawHost = effectiveUrl.replace(/^(tcp|udp):\/\//, "");
     const { host: tcpHost, port: tcpPort } = parseHostAndPort(rawHost, 53);
-    answer = await queryTcp(tcpHost, tcpPort, queryRaw, 5000);
+    answer = await queryTcp(tcpHost, tcpPort, queryRaw, timeoutMs);
   } else {
     // ── DoH (DNS over HTTPS - RFC 8484) ─────────────────────────────────
     const dohUrl = new URL(effectiveUrl);
@@ -348,7 +349,7 @@ export async function fetchFromUpstream(
       !http3SessionPool.isInCooldown(dohUrl.origin, strictPqc)
     ) {
       try {
-        const h3Res = await http3SessionPool.request(dohUrl, queryRaw, 5000, strictPqc);
+        const h3Res = await http3SessionPool.request(dohUrl, queryRaw, timeoutMs, strictPqc);
         if (h3Res.status >= 200 && h3Res.status < 300) {
           const latency = Date.now() - startFetch;
           return {
@@ -371,7 +372,7 @@ export async function fetchFromUpstream(
     // 2. HTTP/2 (H2) connection pool fallback (RFC 8484 §5.2) with PQC TLS
     if (isHttp2Supported()) {
       try {
-        const h2Res = await http2SessionPool.request(dohUrl, queryRaw, 5000, strictPqc);
+        const h2Res = await http2SessionPool.request(dohUrl, queryRaw, timeoutMs, strictPqc);
         if (h2Res.status >= 200 && h2Res.status < 300) {
           const latency = Date.now() - startFetch;
           return {
@@ -403,7 +404,7 @@ export async function fetchFromUpstream(
         "User-Agent": getAppUserAgent()
       },
       body: queryRaw,
-      signal: AbortSignal.timeout(5000)
+      signal: AbortSignal.timeout(timeoutMs)
     });
 
     if (!response.ok) {

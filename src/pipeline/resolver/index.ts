@@ -56,7 +56,8 @@ export const pipelineResolver = {
     settings: ProfileSettings,
     action: "PASS",
     reason?: string,
-    track?: (name: string) => void
+    track?: (name: string) => void,
+    opts?: { timeoutMs?: number; suppressFailureLog?: boolean }
   ): Promise<ResolutionResult> {
     const rawUpstreamUrl =
       settings.upstream[0] || getDefaultUpstreamUrl(context.env);
@@ -90,7 +91,7 @@ export const pipelineResolver = {
           markAskedNextDns(context, rawUpstreamUrl);
           context.ctx.waitUntil(recordNextDnsQuery(context.env.DB, context.profileId, rawUpstreamUrl));
         }
-      }, isForcePqcEnabled(context.env));
+      }, isForcePqcEnabled(context.env), opts?.timeoutMs);
       track?.("upstream_fetch");
 
       const initialParsedAnswers = parseDNSAnswer(transportRes.answer);
@@ -167,7 +168,8 @@ export const pipelineResolver = {
         ecs,
         endpoint?.diagTarget,
         endpoint?.diagMethod,
-        resolveNormalizedUpstreamProtocol(endpoint?.diagMethod, rawUpstreamUrl)
+        resolveNormalizedUpstreamProtocol(endpoint?.diagMethod, rawUpstreamUrl),
+        opts?.suppressFailureLog
       );
     } finally {
       if (queryRaw !== query.raw) {

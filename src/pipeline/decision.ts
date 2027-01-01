@@ -2,6 +2,8 @@ import { Context, DNSQuery, ProfileSettings, ResolutionResult } from "../types";
 import { createServFail } from "../utils/dns";
 import { resolveLiveDomainDecision } from "../lib/domainDecisions/engine";
 import { GOOGLE_DOH_RESOLVER_URL } from "../lib/domainDecisions/constants";
+import { CLOUDFLARE_DOH_URL } from "../lib/dnsRegistry/core";
+import { isNextDnsUrl } from "../lib/nextdnsQuota";
 import { pipelineResolver } from "./resolver";
 
 type AllowResolver = typeof pipelineResolver.resolve;
@@ -65,18 +67,65 @@ export async function applyDomainDecisions(
     };
   }
 
-  const resolverSettings: ProfileSettings = {
-    ...settings,
-    upstream: [GOOGLE_DOH_RESOLVER_URL]
-  };
-  const resolveAllow = allowResolverForTests || pipelineResolver.resolve.bind(pipelineResolver);
-  return resolveAllow(
-    request,
-    query,
-    context,
-    resolverSettings,
-    "PASS",
-    "Domain Decision Allow",
-    track
+  return resolveAllowWithFailover(request, query, context, settings, track);
+}
+
+/** Total time budget shared by all allow-resolver attempts. */
+export const ALLOW_RESOLVER_DEADLINE_MS = 6000;
+
+/**
+ * Ordered allow-resolver candidates for a profile: materialized registry
+ * references when present, otherwise the historical default
+ * Google -> Cloudflare. NextDNS entries are filtered out defensively so a
+ * stale/hand-edited settings blob can never double-count teacher quota.
+ */
+export function allowResolverCandidates(settings: ProfileSettings): string[] {
+  const configured = (settings.allow_resolvers || []).filter(
+    (url) => typeof url === "string" && url.trim() && !isNextDnsUrl(url)
   );
+  const candidates = configured.length ? configured : [GOOGLE_DOH_RESOLVER_URL, CLOUDFLARE_DOH_URL];
+  return [...new Set(candidates)];
+}
+
+function isResolverFailure(result: ResolutionResult): boolean {
+  if (result.action === "FAIL") return true;
+  if (!result.answer || result.answer.length < 12) return true;
+  const rcode = result.answer[3] & 0x0f;
+  // SERVFAIL (2) fails over; NXDOMAIN (3) and other rcodes are real answers.
+  return rcode === 2;
+}
+
+async function resolveAllowWithFailover(
+  request: Request,
+  query: DNSQuery,
+  context: Context,
+  settings: ProfileSettings,
+  track: (name: string) => void
+): Promise<ResolutionResult> {
+  const resolveAllow = allowResolverForTests || pipelineResolver.resolve.bind(pipelineResolver);
+  const candidates = allowResolverCandidates(settings);
+  const deadline = Date.now() + ALLOW_RESOLVER_DEADLINE_MS;
+  let last: ResolutionResult | null = null;
+  for (let i = 0; i < candidates.length; i++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0 && last) break;
+    const isLast = i === candidates.length - 1;
+    // Reserve time for the backup: the primary may not eat the whole budget.
+    const timeoutMs = Math.max(250, Math.min(isLast ? 5000 : 4000, remaining));
+    const resolverSettings: ProfileSettings = { ...settings, upstream: [candidates[i]] };
+    const result = await resolveAllow(
+      request,
+      query,
+      context,
+      resolverSettings,
+      "PASS",
+      i === 0 ? "Domain Decision Allow" : "Domain Decision Allow (backup resolver)",
+      track,
+      { timeoutMs, suppressFailureLog: !isLast }
+    );
+    last = result;
+    if (!isResolverFailure(result) || isLast) return result;
+    track("allow_resolver_failover");
+  }
+  return last as ResolutionResult;
 }

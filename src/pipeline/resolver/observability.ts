@@ -175,7 +175,8 @@ export function recordFailure(
   ecs?: string,
   diagTarget?: string,
   diagMethod?: string,
-  upstreamProtocol?: string
+  upstreamProtocol?: string,
+  suppressLog = false
 ): ResolutionResult {
   let status = 0;
   let statusText: string | undefined;
@@ -210,8 +211,10 @@ export function recordFailure(
 
   const clientIp = request.headers.get("CF-Connecting-IP") || "127.0.0.1";
 
-  // Asynchronously persist failure log for upstream troubleshooting
-  context.ctx.waitUntil(
+  // Asynchronously persist failure log for upstream troubleshooting.
+  // Suppressed for intermediate allow-resolver failover attempts: only the
+  // final outcome is logged, with the resolver that actually answered.
+  if (!suppressLog) context.ctx.waitUntil(
     (async () => {
       try {
         const clientCountry = await resolveClientGeoCountry(request, clientIp);
