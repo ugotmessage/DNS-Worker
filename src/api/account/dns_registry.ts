@@ -91,7 +91,9 @@ async function publicEntry(
   return {
     id: entry.id,
     name: entry.name,
-    url: entry.builtin ? entry.url : undefined,
+    // Owner-scoped API: the edit form needs the full address; the list
+    // still displays masked_url.
+    url: entry.url,
     masked_url: maskedDnsUrl(entry.url),
     kind: entry.kind,
     account_group: entry.account_group,
@@ -110,6 +112,12 @@ async function publicEntry(
     // and change them where the status is displayed.
     health_block_domain: isFilteringKind(entry.kind) ? (group?.health_block_domain ?? null) : null,
     health_allow_domain: isFilteringKind(entry.kind) ? (group?.health_allow_domain ?? null) : null,
+    // How filtering was last verified and with which domains, so the UI
+    // can say "auto (learned-verdict domains)" vs "manual test domains"
+    // and list the exact domains probed.
+    filter_check_source: isFilteringKind(entry.kind) ? (entry.filter_check_source ?? null) : null,
+    filter_check_block_domain: isFilteringKind(entry.kind) ? (entry.filter_check_block_domain ?? null) : null,
+    filter_check_allow_domain: isFilteringKind(entry.kind) ? (entry.filter_check_allow_domain ?? null) : null,
     usage_month: usage.get(entry.normalized_url) || 0,
     references,
     reference_count: references.length
@@ -289,9 +297,49 @@ export async function handleDnsRegistryRequest(
         let body: Record<string, unknown>;
         try { body = await request.json() as Record<string, unknown>; }
         catch { return json({ error: "invalid_json" }, 400); }
-        const fields: Partial<Pick<DnsRegistryEntry, "name" | "account_group" | "enabled" | "check_interval_sec">> = {};
+        const fields: Partial<DnsRegistryEntry> = {};
+        // URL edit: same validation as add. References follow the entry
+        // id; legacy profile fields are re-materialized below and caches
+        // cleared, then the entry is re-checked against the new URL.
+        let urlChanged = false;
+        if (body.url !== undefined) {
+          const checked = validateDnsUrl(body.url);
+          if (!checked.ok) return json({ error: checked.error }, 400);
+          if (checked.url !== entry.normalized_url) {
+            const duplicate = await model.getByNormalizedUrl(user.id, checked.url);
+            const builtinDuplicate = builtinDnsEntries(env).some((e) => e.normalized_url === checked.url);
+            if ((duplicate && duplicate.id !== entry.id) || builtinDuplicate) {
+              return json({ error: "dns_url_already_exists" }, 409);
+            }
+            // Type guard: profiles referencing this entry in a role the
+            // new kind cannot fill would break, so refuse with a reason
+            // instead of silently leaving a broken reference.
+            const references = await referencesForEntry(env.DB, user.id, entry.id, entry.url);
+            const roles = new Set(references.flatMap((r) => r.roles));
+            if (roles.has("teacher") && !isFilteringKind(checked.kind)) {
+              return json({ error: "dns_url_kind_conflict_filtering" }, 409);
+            }
+            if (roles.has("allow_resolver") && isFilteringKind(checked.kind)) {
+              return json({ error: "dns_url_kind_conflict_allow_resolver" }, 409);
+            }
+            fields.url = checked.url;
+            fields.normalized_url = checked.url;
+            fields.kind = checked.kind;
+            // Health and pinned auto-check domains belong to the old URL;
+            // learned verdicts are fingerprint-namespaced by URL, so the
+            // new URL starts with none until it earns its own.
+            fields.health_status = "unknown";
+            fields.last_check_at = null;
+            fields.last_success_at = null;
+            fields.last_reason = null;
+            fields.filter_check_source = null;
+            fields.filter_check_block_domain = null;
+            fields.filter_check_allow_domain = null;
+            urlChanged = true;
+          }
+        }
         if (body.name !== undefined) {
-          const name = sanitizeDnsName(body.name, entry.url);
+          const name = sanitizeDnsName(body.name, fields.url || entry.url);
           if (!name) return json({ error: "invalid_dns_name" }, 400);
           fields.name = name;
         }
@@ -315,7 +363,7 @@ export async function handleDnsRegistryRequest(
         const domainsProvided =
           body.health_block_domain !== undefined || body.health_allow_domain !== undefined;
         if (domainsProvided) {
-          if (!isFilteringKind(entry.kind)) return json({ error: "filtering_domains_not_applicable" }, 400);
+          if (!isFilteringKind(fields.kind || entry.kind)) return json({ error: "filtering_domains_not_applicable" }, 400);
           const blockRaw = typeof body.health_block_domain === "string" ? body.health_block_domain.trim() : "";
           const allowRaw = typeof body.health_allow_domain === "string" ? body.health_allow_domain.trim() : "";
           const targetGroup = fields.account_group || entry.account_group;
@@ -350,9 +398,9 @@ export async function handleDnsRegistryRequest(
         }
         await model.update(user.id, entry.id, fields, now);
         await clearCaches(await syncOwnerProfiles(env.DB, user.id, env));
-        if (domainsProvided) {
+        if (domainsProvided || urlChanged) {
           const updated = await model.getById(user.id, entry.id);
-          const references = await referencesForEntry(env.DB, user.id, entry.id, entry.url);
+          const references = await referencesForEntry(env.DB, user.id, entry.id, updated?.url || entry.url);
           await runRegistryHealthCheck({
             db: env.DB,
             entry: updated || entry,

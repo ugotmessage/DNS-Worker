@@ -32,7 +32,9 @@ import {
   setDomainDecisionAllowResolverForTests
 } from "../src/pipeline/decision";
 import { setDomainDecisionProbeForTests } from "../src/lib/domainDecisions/probe";
-import { observeDnsPacket } from "../src/lib/domainDecisions/observe";
+import { emptyObservation, observeDnsPacket } from "../src/lib/domainDecisions/observe";
+import { runRegistryHealthCheck } from "../src/lib/dnsRegistry/health";
+import { fingerprintClassifierConfig } from "../src/lib/domainDecisions/fingerprint";
 import { buildDNSQuery, buildResponse, buildResponseMulti } from "../src/utils/dns";
 import type { Env, ExecutionContext, ProfileSettings, ResolutionResult, User } from "../src/types";
 
@@ -322,6 +324,183 @@ async function main() {
   await runRegistryHealthJobs(env);
   assert.equal(cccProbes, 0, "interval 0 disables periodic probing");
   setDomainDecisionProbeForTests(null);
+
+
+  // --- Auto filtering verification from learned verdicts + URL editing ---
+  {
+    const auto = createDb();
+    const autoSettings = legacySettings();
+    delete autoSettings.domain_decisions!.health;
+    await seedProfile(auto.db, "pa", "owner-c", autoSettings);
+    await migrateOwnerToRegistry(auto.db, "owner-c");
+    const autoModel = new DnsRegistryModel(auto.db);
+    const autoEntries = await autoModel.listByOwner("owner-c");
+    const autoTeacher = autoEntries.find((e) => e.url === TEACHER)!;
+    const autoBackup = autoEntries.find((e) => e.url === TEACHER2)!;
+    const fp = await fingerprintClassifierConfig(TEACHER);
+    const t0 = Math.floor(Date.now() / 1000);
+    const seedLearned = async (domain: string, verdict: string, at: number) => {
+      await auto.db.prepare(
+        "INSERT INTO domain_learned_verdicts (profile_id, classifier_fp, domain, verdict, learned_at) VALUES (?, ?, ?, ?, ?)"
+      ).bind("pa", fp, domain, verdict, at).run();
+    };
+    // Newest BLOCK rows are a manual override and a malformed domain; both
+    // must be skipped in favour of the newest usable learned verdicts.
+    await seedLearned("manual.learned.test", "BLOCK", t0 + 30);
+    await auto.db.prepare(
+      "INSERT INTO domain_manual_overrides (profile_id, domain, verdict, updated_at) VALUES (?, ?, ?, ?)"
+    ).bind("pa", "manual.learned.test", "ALLOW", t0 + 30).run();
+    await seedLearned("bad domain", "BLOCK", t0 + 40);
+    await seedLearned("ads.learned.test", "BLOCK", t0 + 20);
+    await seedLearned("ok.learned.test", "ALLOW", t0 + 10);
+
+    const probed: string[] = [];
+    let adsBlocked = true;
+    let transportDown = false;
+    setDomainDecisionProbeForTests(async (url, domain) => {
+      probed.push(domain);
+      if (transportDown) return emptyObservation(true);
+      if (domain === "ads.learned.test" && url.includes("nextdns") && adsBlocked) {
+        return observeDnsPacket(packet(domain, 3));
+      }
+      return observeDnsPacket(packet(domain));
+    });
+    const learnedBefore = await auto.db.prepare(
+      "SELECT COUNT(*) AS n FROM domain_learned_verdicts"
+    ).first<{ n: number }>();
+    const autoResult = await runRegistryHealthCheck({ db: auto.db, entry: autoTeacher, quotaProfileId: "pa" });
+    assert.equal(autoResult.status, "healthy", "auto domains verify filtering");
+    assert.equal(autoResult.filter_check_source, "auto");
+    assert.equal(autoResult.filter_check_block_domain, "ads.learned.test");
+    assert.equal(autoResult.filter_check_allow_domain, "ok.learned.test");
+    assert.ok(!probed.includes("example.com"), "one merged round: no separate connectivity probe");
+    assert.deepEqual([...new Set(probed)].sort(), ["ads.learned.test", "ok.learned.test"]);
+    const learnedAfter = await auto.db.prepare(
+      "SELECT COUNT(*) AS n FROM domain_learned_verdicts"
+    ).first<{ n: number }>();
+    assert.equal(learnedAfter!.n, learnedBefore!.n, "health probes never write learned verdicts");
+
+    // Pinned domains stay pinned even when a newer BLOCK verdict appears.
+    await seedLearned("newer.learned.test", "BLOCK", t0 + 50);
+    probed.length = 0;
+    const pinnedEntry = (await autoModel.getById("owner-c", autoTeacher.id))!;
+    assert.equal(pinnedEntry.filter_check_block_domain, "ads.learned.test");
+    await runRegistryHealthCheck({ db: auto.db, entry: pinnedEntry, quotaProfileId: "pa" });
+    assert.ok(!probed.includes("newer.learned.test"), "auto domains are pinned, not re-picked each round");
+
+    // Filtering stops blocking the pinned domain -> filter_failed.
+    adsBlocked = false;
+    const failedResult = await runRegistryHealthCheck({
+      db: auto.db,
+      entry: (await autoModel.getById("owner-c", autoTeacher.id))!,
+      quotaProfileId: "pa"
+    });
+    assert.equal(failedResult.status, "filter_failed");
+    assert.equal(failedResult.filter_check_source, "auto");
+
+    // Unreachable is connectivity, not a filtering failure.
+    adsBlocked = true;
+    transportDown = true;
+    const downEntry = (await autoModel.getById("owner-c", autoTeacher.id))!;
+    downEntry.consecutive_failures = 5;
+    const downResult = await runRegistryHealthCheck({ db: auto.db, entry: downEntry, quotaProfileId: "pa" });
+    assert.equal(downResult.status, "unavailable");
+    assert.notEqual(downResult.status, "filter_failed");
+    transportDown = false;
+
+    // Manual test domains win over auto-picked ones.
+    const groupsNow = await autoModel.listGroups("owner-c");
+    await autoModel.upsertGroup({
+      ...groupsNow[0],
+      health_block_domain: "ads.manual.test",
+      health_allow_domain: "ok.manual.test",
+      updated_at: t0
+    });
+    probed.length = 0;
+    setDomainDecisionProbeForTests(async (url, domain) => {
+      probed.push(domain);
+      if (domain === "ads.manual.test" && url.includes("nextdns")) return observeDnsPacket(packet(domain, 3));
+      return observeDnsPacket(packet(domain));
+    });
+    const manualResult = await runRegistryHealthCheck({
+      db: auto.db,
+      entry: (await autoModel.getById("owner-c", autoTeacher.id))!,
+      quotaProfileId: "pa"
+    });
+    assert.equal(manualResult.filter_check_source, "manual");
+    assert.equal(manualResult.filter_check_block_domain, "ads.manual.test");
+    assert.ok(!probed.includes("example.com"));
+    // Clear manual domains again for the URL-edit cases below.
+    await autoModel.upsertGroup({
+      ...groupsNow[0], health_block_domain: null, health_allow_domain: null, updated_at: t0
+    });
+
+    // No learned verdicts for the backup entry -> connectivity only.
+    probed.length = 0;
+    setDomainDecisionProbeForTests(async (_url, domain) => {
+      probed.push(domain);
+      return observeDnsPacket(packet(domain));
+    });
+    const unverified = await runRegistryHealthCheck({ db: auto.db, entry: autoBackup, quotaProfileId: "pa" });
+    assert.equal(unverified.status, "reachable");
+    assert.equal(unverified.reason, "filtering_unverified");
+    assert.equal(unverified.filter_check_source, null);
+    assert.deepEqual(probed, ["example.com"], "fallback round is the single connectivity probe");
+
+    // --- URL editing ---
+    const autoEnv = { DB: auto.db } as unknown as Env;
+    const userC = { id: "owner-c", role: "user" } as unknown as User;
+    const patchEntry = (id: string, body: Record<string, unknown>) => handleDnsRegistryRequest(
+      new Request(`https://example.test/api/account/dns-registry/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }),
+      autoEnv, userC, ["api", "account", "dns-registry", id], ctx
+    );
+    // Duplicate address is refused, not merged.
+    const dupRes = await patchEntry(autoBackup.id, { url: TEACHER });
+    assert.equal(dupRes.status, 409);
+    assert.equal(((await dupRes.json()) as { error: string }).error, "dns_url_already_exists");
+    // Referenced as DNS filtering -> cannot become general DNS.
+    const kindRes = await patchEntry(autoTeacher.id, { url: "https://dns.quad9.net/dns-query" });
+    assert.equal(kindRes.status, 409);
+    assert.equal(((await kindRes.json()) as { error: string }).error, "dns_url_kind_conflict_filtering");
+    // Change to another NextDNS id: references sync, immediate re-check,
+    // and the old URL's learned verdicts do not apply to the new one.
+    probed.length = 0;
+    const editRes = await patchEntry(autoTeacher.id, { url: "ddd444" });
+    assert.equal(editRes.status, 200);
+    const editBody = await editRes.json() as { entry: Record<string, unknown> };
+    assert.equal(editBody.entry.url, "https://dns.nextdns.io/ddd444");
+    assert.equal(editBody.entry.health_status, "reachable",
+      "new URL has no learned verdicts yet, so filtering is unverified, not inherited");
+    assert.equal(editBody.entry.filter_check_source, null);
+    assert.deepEqual(probed, ["example.com"]);
+    const synced = await profileSettings(auto.db, "pa");
+    assert.equal(synced.domain_decisions?.classifier_url, "https://dns.nextdns.io/ddd444");
+    assert.equal(synced.domain_decisions?.endpoints?.[0].url, "https://dns.nextdns.io/ddd444");
+    assert.equal(synced.domain_decisions?.endpoints?.[0].id, autoTeacher.id, "reference id is stable");
+    // Referenced for DNS resolution after allow -> cannot become filtering.
+    const addQuad = await handleDnsRegistryRequest(
+      new Request("https://example.test/api/account/dns-registry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: "https://dns.quad9.net/dns-query" })
+      }),
+      autoEnv, userC, ["api", "account", "dns-registry"], ctx
+    );
+    const quadId = ((await addQuad.json()) as { entry: { id: string } }).entry.id;
+    const withQuad = await profileSettings(auto.db, "pa");
+    withQuad.dns_refs!.allow_resolver_ids = [quadId];
+    await auto.db.prepare("UPDATE profiles SET settings = ? WHERE id = ?")
+      .bind(JSON.stringify(withQuad), "pa").run();
+    const allowKindRes = await patchEntry(quadId, { url: "eee555" });
+    assert.equal(allowKindRes.status, 409);
+    assert.equal(((await allowKindRes.json()) as { error: string }).error,
+      "dns_url_kind_conflict_allow_resolver");
+    setDomainDecisionProbeForTests(null);
+  }
 
   // Allow-resolver candidates: legacy default + NextDNS filtered out.
   assert.deepEqual(allowResolverCandidates(legacySettings()), [

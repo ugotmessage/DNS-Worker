@@ -28,6 +28,9 @@ const entry = (id: string, name: string, kind: "nextdns" | "doh") => ({
   effective_check_interval_sec: 3600,
   health_block_domain: null,
   health_allow_domain: null,
+  filter_check_source: null,
+  filter_check_block_domain: null,
+  filter_check_allow_domain: null,
   usage_month: 0,
   references: [],
   reference_count: 0
@@ -170,6 +173,10 @@ for (const { name, data } of locales) {
     "dnsManagement.learning", "dnsManagement.unknownPolicy", "dnsManagement.addTeacher",
     "dnsManagement.connectivity", "dnsManagement.filteringCapability", "dnsManagement.checkInterval",
     "dnsManagement.filterTestDomains", "dnsManagement.filterBlockDomain", "dnsManagement.filterAllowDomain",
+    "dnsManagement.filterCheckSourceAuto", "dnsManagement.filterCheckSourceManual",
+    "dnsManagement.filterCheckUsedDomains", "dnsManagement.dnsUrl", "dnsManagement.dnsUrlHelp",
+    "dnsManagement.errorUrlAlreadyExists", "dnsManagement.errorUrlKindConflictFiltering",
+    "dnsManagement.errorUrlKindConflictAllowResolver",
     "dnsManagement.intervalNone", "dnsManagement.intervalInherit", "dnsManagement.lastCheck"
   ]) {
     assert.ok(lookup(data, key), `${name} missing ${key}`);
@@ -182,7 +189,8 @@ assert.ok(lookup(locales[0].data, "dnsManagement.flowTeacher")!.includes("DNS fi
 // Connectivity vs filtering are separate facts.
 const statusEntry = (patch: Record<string, unknown>) => ({
   kind: "nextdns", enabled: true, health_status: "reachable",
-  last_check_at: 1000, health_block_domain: null, health_allow_domain: null, ...patch
+  last_check_at: 1000, health_block_domain: null, health_allow_domain: null,
+  filter_check_source: null, ...patch
 }) as never;
 assert.equal(connectivityStatus(statusEntry({})), "ok");
 assert.equal(filteringStatus(statusEntry({})), "unverified_no_domains");
@@ -190,6 +198,12 @@ assert.equal(filteringStatus(statusEntry({
   health_status: "healthy", health_block_domain: "ads.test", health_allow_domain: "ok.test"
 })), "verified");
 assert.equal(filteringStatus(statusEntry({ health_status: "filter_failed" })), "failed");
+// Auto-verified entries read as verified; reachable with a pinned auto
+// source means domains exist now and the next merged round verifies.
+assert.equal(filteringStatus(statusEntry({
+  health_status: "healthy", filter_check_source: "auto"
+})), "verified");
+assert.equal(filteringStatus(statusEntry({ filter_check_source: "auto" })), "unverified_stale");
 assert.equal(connectivityStatus(statusEntry({ health_status: "filter_failed" })), "ok");
 assert.equal(connectivityStatus(statusEntry({ health_status: "unavailable" })), "down");
 assert.equal(filteringStatus(statusEntry({ health_status: "unavailable" })), "unverified_down");
@@ -205,7 +219,9 @@ const dnsView = read("../src/views/DnsManagementView/index.tsx");
 for (const key of [
   "dnsManagement.connectivity", "dnsManagement.filteringCapability", "dnsManagement.lastCheck",
   "dnsManagement.checkInterval", "dnsManagement.filterTestDomains",
-  "dnsManagement.filterBlockDomain", "dnsManagement.filterAllowDomain", "dnsManagement.checkNow"
+  "dnsManagement.filterBlockDomain", "dnsManagement.filterAllowDomain", "dnsManagement.checkNow",
+  "dnsManagement.dnsUrl", "dnsManagement.filterCheckSourceAuto",
+  "dnsManagement.filterCheckSourceManual", "dnsManagement.filterCheckUsedDomains"
 ]) {
   assert.ok(dnsView.includes(`"${key}"`), `DnsManagementView uses ${key}`);
 }

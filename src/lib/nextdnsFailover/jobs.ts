@@ -265,6 +265,11 @@ export async function runRegistryHealthJobs(env: Env): Promise<void> {
       consecutive_successes: Number(raw.consecutive_successes || 0),
       last_reason: (raw.last_reason as string) || null,
       check_interval_sec: raw.check_interval_sec == null ? null : Number(raw.check_interval_sec),
+      filter_check_source: raw.filter_check_source === "manual" || raw.filter_check_source === "auto"
+        ? (raw.filter_check_source as "manual" | "auto")
+        : null,
+      filter_check_block_domain: (raw.filter_check_block_domain as string) || null,
+      filter_check_allow_domain: (raw.filter_check_allow_domain as string) || null,
       created_at: Number(raw.created_at || 0),
       updated_at: Number(raw.updated_at || 0)
     };

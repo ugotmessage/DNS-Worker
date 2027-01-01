@@ -48,6 +48,19 @@ interface Translate {
   (key: string, fallback: string, options: Record<string, unknown>): string;
 }
 
+
+/** Plain-words text for known registry API error codes. */
+function registryErrorText(code: string, t: Translate): string {
+  const known: Record<string, string> = {
+    dns_url_already_exists: t("dnsManagement.errorUrlAlreadyExists", "Another DNS entry already uses this address."),
+    dns_url_kind_conflict_filtering: t("dnsManagement.errorUrlKindConflictFiltering", "This entry is referenced as DNS filtering, so the new address must also be a filtering service. Remove the reference first, or keep the same type."),
+    dns_url_kind_conflict_allow_resolver: t("dnsManagement.errorUrlKindConflictAllowResolver", "This entry is referenced for DNS resolution after allow, so the new address must not be a filtering service. Remove the reference first, or keep the same type."),
+    invalid_dns_url: t("dnsManagement.errorInvalidUrl", "This DNS address is not valid."),
+    unsafe_dns_url: t("dnsManagement.errorInvalidUrl", "This DNS address is not valid.")
+  };
+  return known[code] || code;
+}
+
 /** Connectivity label, e.g. "Connectivity: OK". Always shown separately from filtering. */
 export function connectivityLabel(entry: DnsRegistryEntryView, t: Translate): { text: string; intent: Intent } {
   const status = connectivityStatus(entry);
@@ -74,8 +87,14 @@ export function filteringLabel(entry: DnsRegistryEntryView, t: Translate): { tex
     : status === "unverified_not_checked" ? t("dnsManagement.filteringUnverifiedNotChecked", "Unverified (not checked yet)")
     : status === "unverified_stale" ? t("dnsManagement.filteringUnverifiedStale", "Unverified (check again to verify)")
     : t("dnsManagement.filteringUnverifiedNoDomains", "Unverified (no test domains set)");
+  const source =
+    (status === "verified" || status === "failed") && entry.filter_check_source === "auto"
+      ? ` · ${t("dnsManagement.filterCheckSourceAuto", "auto (learned-verdict domains)")}`
+      : (status === "verified" || status === "failed") && entry.filter_check_source === "manual"
+        ? ` · ${t("dnsManagement.filterCheckSourceManual", "manual test domains")}`
+        : "";
   return {
-    text: `${t("dnsManagement.filteringCapability", "Filtering")}: ${value}`,
+    text: `${t("dnsManagement.filteringCapability", "Filtering")}: ${value}${source}`,
     intent:
       status === "verified" ? Intent.SUCCESS
       : status === "failed" ? Intent.DANGER
@@ -114,6 +133,7 @@ const EntryRow: React.FC<{
 }> = ({ entry, expanded, onToggle, onChanged, setError }) => {
   const { t } = useTranslation();
   const [name, setName] = useState(entry.name);
+  const [url, setUrl] = useState(entry.url || "");
   const [group, setGroup] = useState(entry.account_group);
   const [interval, setInterval] = useState<string>(
     entry.check_interval_sec === null ? "inherit" : String(entry.check_interval_sec)
@@ -123,11 +143,12 @@ const EntryRow: React.FC<{
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setName(entry.name);
+    setUrl(entry.url || "");
     setGroup(entry.account_group);
     setInterval(entry.check_interval_sec === null ? "inherit" : String(entry.check_interval_sec));
     setBlockDomain(entry.health_block_domain || "");
     setAllowDomain(entry.health_allow_domain || "");
-  }, [entry.name, entry.account_group, entry.check_interval_sec, entry.health_block_domain, entry.health_allow_domain]);
+  }, [entry.name, entry.url, entry.account_group, entry.check_interval_sec, entry.health_block_domain, entry.health_allow_domain]);
 
   const connectivity = connectivityLabel(entry, t);
   const filtering = filteringLabel(entry, t);
@@ -149,7 +170,7 @@ const EntryRow: React.FC<{
       await fn();
       onChanged();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(registryErrorText(e instanceof Error ? e.message : String(e), t));
     } finally {
       setBusy(false);
     }
@@ -157,6 +178,7 @@ const EntryRow: React.FC<{
 
   const save = () => run(() => updateDnsEntry(entry.id, {
     name,
+    ...(url.trim() !== (entry.url || "") ? { url: url.trim() } : {}),
     account_group: group,
     check_interval_sec: interval === "inherit" ? null : Number(interval),
     // Only send test domains when they changed: saving them re-checks
@@ -217,6 +239,12 @@ const EntryRow: React.FC<{
               <InputGroup value={name} onChange={(e) => setName(e.target.value)} />
             </FormGroup>
             <FormGroup
+              label={t("dnsManagement.dnsUrl", "DNS address")}
+              helperText={t("dnsManagement.dnsUrlHelp", "NextDNS URL, 6-character NextDNS ID, or any DoH / DoT / classic DNS address. Saving re-checks immediately.")}
+            >
+              <InputGroup value={url} placeholder="https://dns.nextdns.io/xxxxxx" onChange={(e) => setUrl(e.target.value)} />
+            </FormGroup>
+            <FormGroup
               label={t("dnsManagement.accountGroup", "Account group")}
               helperText={t("dnsManagement.accountGroupHelp", "Entries in the same group share one filtering account quota and the same filtering test domains.")}
             >
@@ -253,8 +281,19 @@ const EntryRow: React.FC<{
                 <div>
                   <div className="text-sm font-medium">{t("dnsManagement.filterTestDomains", "Filtering test domains")}</div>
                   <p className="bp6-text-muted m-0 text-sm">
-                    {t("dnsManagement.filterTestDomainsHelp", "Enter one domain that should be blocked and one that should be allowed.", { group: entry.account_group })}
+                    {t("dnsManagement.filterTestDomainsHelp", "Leave empty to verify automatically with learned-verdict domains; filled-in domains take priority.", { group: entry.account_group })}
                   </p>
+                  {entry.filter_check_source && entry.filter_check_block_domain && (
+                    <p className="bp6-text-muted m-0 text-sm">
+                      {t("dnsManagement.filterCheckUsedDomains", "Last check used: blocked {{block}} / allowed {{allow}} ({{source}})", {
+                        block: entry.filter_check_block_domain,
+                        allow: entry.filter_check_allow_domain || "—",
+                        source: entry.filter_check_source === "auto"
+                          ? t("dnsManagement.filterCheckSourceAuto", "auto (learned-verdict domains)")
+                          : t("dnsManagement.filterCheckSourceManual", "manual test domains")
+                      })}
+                    </p>
+                  )}
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
                   <FormGroup label={t("dnsManagement.filterBlockDomain", "Domain that should be blocked")}>
@@ -340,11 +379,11 @@ export const DnsManagementView: React.FC<DnsManagementViewProps> = ({ toasterRef
       setTelegramEnabled(view.telegram.enabled);
       setChatId(view.telegram.chat_id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(registryErrorText(e instanceof Error ? e.message : String(e), t));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -383,7 +422,7 @@ export const DnsManagementView: React.FC<DnsManagementViewProps> = ({ toasterRef
         : `${result.entry.name} · ${connectivityLabel(result.entry, t).text} · ${filteringLabel(result.entry, t).text}`);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(registryErrorText(e instanceof Error ? e.message : String(e), t));
     } finally {
       setAdding(false);
       onSavingChange?.(false);

@@ -17,6 +17,9 @@ interface RegistryRow {
   consecutive_successes: number;
   last_reason: string | null;
   check_interval_sec: number | null;
+  filter_check_source: string | null;
+  filter_check_block_domain: string | null;
+  filter_check_allow_domain: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -48,7 +51,12 @@ function toEntry(row: RegistryRow): DnsRegistryEntry {
     ...row,
     kind: row.kind as DnsKind,
     enabled: row.enabled !== 0,
-    check_interval_sec: row.check_interval_sec == null ? null : Number(row.check_interval_sec)
+    check_interval_sec: row.check_interval_sec == null ? null : Number(row.check_interval_sec),
+    filter_check_source: row.filter_check_source === "manual" || row.filter_check_source === "auto"
+      ? row.filter_check_source
+      : null,
+    filter_check_block_domain: row.filter_check_block_domain || null,
+    filter_check_allow_domain: row.filter_check_allow_domain || null
   };
 }
 
@@ -85,8 +93,10 @@ export class DnsRegistryModel {
         `INSERT INTO dns_registry
            (id, owner_id, name, url, normalized_url, kind, account_group, enabled,
             health_status, last_check_at, last_success_at, consecutive_failures,
-            consecutive_successes, last_reason, check_interval_sec, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            consecutive_successes, last_reason, check_interval_sec,
+            filter_check_source, filter_check_block_domain, filter_check_allow_domain,
+            created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         entry.id,
@@ -104,6 +114,9 @@ export class DnsRegistryModel {
         entry.consecutive_successes,
         entry.last_reason,
         entry.check_interval_sec ?? null,
+        entry.filter_check_source ?? null,
+        entry.filter_check_block_domain ?? null,
+        entry.filter_check_allow_domain ?? null,
         entry.created_at,
         entry.updated_at
       )
@@ -113,7 +126,11 @@ export class DnsRegistryModel {
   async update(
     ownerId: string,
     id: string,
-    fields: Partial<Pick<DnsRegistryEntry, "name" | "account_group" | "enabled" | "check_interval_sec">>,
+    fields: Partial<Pick<DnsRegistryEntry,
+      "name" | "account_group" | "enabled" | "check_interval_sec"
+      | "url" | "normalized_url" | "kind" | "health_status"
+      | "last_check_at" | "last_success_at" | "last_reason"
+      | "filter_check_source" | "filter_check_block_domain" | "filter_check_allow_domain">>,
     now: number
   ): Promise<boolean> {
     const sets: string[] = ["updated_at = ?"];
@@ -122,6 +139,16 @@ export class DnsRegistryModel {
     if (fields.account_group !== undefined) { sets.push("account_group = ?"); binds.push(fields.account_group); }
     if (fields.enabled !== undefined) { sets.push("enabled = ?"); binds.push(fields.enabled ? 1 : 0); }
     if (fields.check_interval_sec !== undefined) { sets.push("check_interval_sec = ?"); binds.push(fields.check_interval_sec); }
+    if (fields.url !== undefined) { sets.push("url = ?"); binds.push(fields.url); }
+    if (fields.normalized_url !== undefined) { sets.push("normalized_url = ?"); binds.push(fields.normalized_url); }
+    if (fields.kind !== undefined) { sets.push("kind = ?"); binds.push(fields.kind); }
+    if (fields.health_status !== undefined) { sets.push("health_status = ?"); binds.push(fields.health_status); }
+    if (fields.last_check_at !== undefined) { sets.push("last_check_at = ?"); binds.push(fields.last_check_at); }
+    if (fields.last_success_at !== undefined) { sets.push("last_success_at = ?"); binds.push(fields.last_success_at); }
+    if (fields.last_reason !== undefined) { sets.push("last_reason = ?"); binds.push(fields.last_reason); }
+    if (fields.filter_check_source !== undefined) { sets.push("filter_check_source = ?"); binds.push(fields.filter_check_source); }
+    if (fields.filter_check_block_domain !== undefined) { sets.push("filter_check_block_domain = ?"); binds.push(fields.filter_check_block_domain); }
+    if (fields.filter_check_allow_domain !== undefined) { sets.push("filter_check_allow_domain = ?"); binds.push(fields.filter_check_allow_domain); }
     binds.push(ownerId, id);
     const res = await this.db
       .prepare(`UPDATE dns_registry SET ${sets.join(", ")} WHERE owner_id = ? AND id = ?`)
@@ -148,27 +175,37 @@ export class DnsRegistryModel {
       consecutive_failures: number;
       consecutive_successes: number;
       last_reason: string | null;
+      filter_check_source?: "manual" | "auto" | null;
+      filter_check_block_domain?: string | null;
+      filter_check_allow_domain?: string | null;
     }
   ): Promise<void> {
+    const sets = [
+      "health_status = ?", "last_check_at = ?", "last_success_at = ?",
+      "consecutive_failures = ?", "consecutive_successes = ?",
+      "last_reason = ?", "updated_at = ?"
+    ];
+    const binds: unknown[] = [
+      health.status,
+      health.last_check_at,
+      health.last_success_at,
+      health.consecutive_failures,
+      health.consecutive_successes,
+      health.last_reason,
+      health.last_check_at
+    ];
+    if (health.filter_check_source !== undefined) {
+      sets.push("filter_check_source = ?", "filter_check_block_domain = ?", "filter_check_allow_domain = ?");
+      binds.push(
+        health.filter_check_source,
+        health.filter_check_block_domain ?? null,
+        health.filter_check_allow_domain ?? null
+      );
+    }
+    binds.push(ownerId, id);
     await this.db
-      .prepare(
-        `UPDATE dns_registry
-            SET health_status = ?, last_check_at = ?, last_success_at = ?,
-                consecutive_failures = ?, consecutive_successes = ?,
-                last_reason = ?, updated_at = ?
-          WHERE owner_id = ? AND id = ?`
-      )
-      .bind(
-        health.status,
-        health.last_check_at,
-        health.last_success_at,
-        health.consecutive_failures,
-        health.consecutive_successes,
-        health.last_reason,
-        health.last_check_at,
-        ownerId,
-        id
-      )
+      .prepare(`UPDATE dns_registry SET ${sets.join(", ")} WHERE owner_id = ? AND id = ?`)
+      .bind(...binds)
       .run();
   }
 

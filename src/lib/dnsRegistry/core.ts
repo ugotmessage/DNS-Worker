@@ -83,6 +83,15 @@ export interface DnsRegistryEntry {
   last_reason: string | null;
   /** Explicit per-entry check interval; null inherits the group interval. */
   check_interval_sec?: number | null;
+  /**
+   * How filtering was last verified: "manual" account-group test domains
+   * or "auto" domains pinned from learned verdicts. The domains actually
+   * probed are stored alongside so the UI can show them and auto checks
+   * stay on the same domains instead of masking a failure by switching.
+   */
+  filter_check_source?: "manual" | "auto" | null;
+  filter_check_block_domain?: string | null;
+  filter_check_allow_domain?: string | null;
   created_at: number;
   updated_at: number;
   builtin?: boolean;

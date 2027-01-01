@@ -26,6 +26,10 @@ export interface DnsRegistryEntryView {
   effective_check_interval_sec: number | null;
   health_block_domain: string | null;
   health_allow_domain: string | null;
+  /** How filtering was last verified, and the exact domains probed. */
+  filter_check_source: "manual" | "auto" | null;
+  filter_check_block_domain: string | null;
+  filter_check_allow_domain: string | null;
   usage_month: number;
   references: DnsRegistryReference[];
   reference_count: number;
@@ -88,6 +92,7 @@ export function updateDnsEntry(id: string, fields: {
   account_group?: string;
   enabled?: boolean;
   check_interval_sec?: number | null;
+  url?: string;
   health_block_domain?: string;
   health_allow_domain?: string;
 }) {

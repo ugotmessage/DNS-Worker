@@ -50,6 +50,7 @@ export type FilteringStatus =
 type StatusEntry = Pick<
   DnsRegistryEntryView,
   "kind" | "enabled" | "health_status" | "last_check_at" | "health_block_domain" | "health_allow_domain"
+  | "filter_check_source"
 >;
 
 /**
@@ -72,11 +73,14 @@ export function filteringStatus(entry: StatusEntry): FilteringStatus {
     case "filter_failed": return "failed";
     case "unavailable": return "unverified_down";
     case "reachable":
-      return entry.health_block_domain && entry.health_allow_domain
+      // The last round had no test domains at all (nothing manual, no
+      // learned verdicts yet), so it verified connectivity only. If
+      // domains exist now, the next round verifies filtering too.
+      return (entry.health_block_domain && entry.health_allow_domain) || entry.filter_check_source
         ? "unverified_stale"
         : "unverified_no_domains";
     default:
-      return entry.health_block_domain && entry.health_allow_domain
+      return (entry.health_block_domain && entry.health_allow_domain) || entry.filter_check_source
         ? "unverified_not_checked"
         : "unverified_no_domains";
   }
