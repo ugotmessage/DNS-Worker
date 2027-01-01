@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type {  Profile, ProfileSettings, SettingsViewProps, TestResponse  } from "./types";
 import { SettingsHeader } from "./components/SettingsHeader";
+import { DomainDecisionCard } from "../RulesView/components/DomainDecisionCard";
 import { NextDnsFailoverCard } from "./components/NextDnsFailoverCard";
 import { UpstreamCard } from "./components/UpstreamCard";
 import { DefaultPolicyCard } from "./components/DefaultPolicyCard";
@@ -332,6 +333,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
       </div>
 
       <NextDnsFailoverCard key={profileId} profileId={profileId} />
+      <DomainDecisionCard key={profileId} profileId={profileId} settingsOnly />
 
       <DnsTestCard
         testInput={testInput}

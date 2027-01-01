@@ -492,6 +492,7 @@
     "deleteBulkSuccess": "已刪除 {{count}} 條規則",
     "deleteBulkFailed": "批次刪除規則失敗",
     "decision": {
+      "settingsTitle": "網域判定設定",
       "title": "先測試網域",
       "subtitle": "貼上網域或完整 URL 後再測試。過濾只使用主機名稱，不會依 URL 路徑過濾。",
       "enableFeature": "為此設定檔啟用網域決策",

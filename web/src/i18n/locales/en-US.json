@@ -492,6 +492,7 @@
     "deleteBulkSuccess": "Deleted {{count}} rules",
     "deleteBulkFailed": "Failed to bulk delete rules",
     "decision": {
+      "settingsTitle": "Domain decision settings",
       "title": "Test a domain first",
       "subtitle": "Paste a domain or full URL, then test. Filtering uses the hostname only; URL paths are ignored.",
       "enableFeature": "Enable domain decisions for this profile",

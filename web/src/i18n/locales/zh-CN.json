@@ -488,6 +488,7 @@
     "deleteBulkSuccess": "已删除 {{count}} 条规则",
     "deleteBulkFailed": "批量删除规则失败",
     "decision": {
+      "settingsTitle": "域名判定设置",
       "title": "先测试域名",
       "subtitle": "粘贴域名或完整 URL 后再测试。过滤只使用主机名，不会按 URL 路径过滤。",
       "enableFeature": "为此配置启用域名决策",

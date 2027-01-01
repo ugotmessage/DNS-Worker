@@ -34,6 +34,7 @@ import {
 
 export interface DomainDecisionCardProps {
   profileId: string;
+  settingsOnly?: boolean;
 }
 
 function verdictLabel(t: (key: string, fallback: string) => string, value: string | null | undefined): string {
@@ -46,7 +47,7 @@ function verdictLabel(t: (key: string, fallback: string) => string, value: strin
   return t("rules.decision.verdictNone", "None");
 }
 
-export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileId }) => {
+export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileId, settingsOnly = false }) => {
   const { t } = useTranslation();
   const [config, setConfig] = useState<DomainDecisionConfig | null>(null);
   const [configLoading, setConfigLoading] = useState(true);
@@ -148,6 +149,72 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
     return t(`rules.decision.path.${preview.resolution_path}`, preview.resolution_path);
   }, [preview, t]);
 
+  if (settingsOnly) {
+    return (
+      <Card elevation={Elevation.ONE} className="mb-8 p-6">
+        <h2 className="bp6-heading m-0 mb-4">{t("rules.decision.settingsTitle", "Domain decision settings")}</h2>
+        {configLoading ? (
+          <div className="flex items-center gap-2 mb-4">
+            <Spinner size={16} />
+            <span>{t("common.loading", "Loading...")}</span>
+          </div>
+        ) : (
+          <div className="grid gap-4 mb-6">
+            <Switch
+              checked={enabled}
+              label={t("rules.decision.enableFeature", "Enable domain decisions for this profile")}
+              onChange={(e) => setEnabled(e.currentTarget.checked)}
+            />
+            <FormGroup
+              label={t("rules.decision.classifierUrl", "NextDNS classifier DoH URL")}
+              helperText={t(
+                "rules.decision.classifierHelp",
+                "Used only to classify unknown domains. Allowed names resolve with Google DNS afterwards."
+              )}
+            >
+              <InputGroup
+                value={classifierUrl}
+                onChange={(e) => setClassifierUrl(e.target.value)}
+                placeholder="https://dns.nextdns.io/xxxxxx"
+              />
+            </FormGroup>
+            <Switch
+              checked={learningEnabled}
+              disabled={!enabled || !classifierUrl.trim()}
+              label={t("rules.decision.enableLearning", "Enable classifier learning")}
+              onChange={(e) => setLearningEnabled(e.currentTarget.checked)}
+            />
+            <FormGroup label={t("rules.decision.unknownPolicy", "Unknown or unavailable policy")}>
+              <HTMLSelect
+                value={unknownPolicy}
+                onChange={(e) => setUnknownPolicy(e.target.value === "FAIL" ? "FAIL" : "BLOCK")}
+                options={[
+                  { label: t("rules.decision.unknownBlock", "Block (default, no silent allow)"), value: "BLOCK" },
+                  { label: t("rules.decision.unknownFail", "Fail closed (SERVFAIL)"), value: "FAIL" },
+                ]}
+              />
+            </FormGroup>
+            <div>
+              <Button
+                intent={Intent.PRIMARY}
+                loading={savingConfig}
+                onClick={() => void saveConfig()}
+                text={t("rules.decision.saveConfig", "Save decision settings")}
+              />
+            </div>
+          </div>
+        )}
+
+        {configError && (
+          <Callout intent={Intent.DANGER} className="mb-4">
+            {configError}
+          </Callout>
+        )}
+
+      </Card>
+    );
+  }
+
   return (
     <Card elevation={Elevation.ONE} className="mb-8 p-6">
       <h2 className="bp6-heading m-0 mb-2">{t("rules.decision.title", "Test a domain first")}</h2>
@@ -157,64 +224,6 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
           "Paste a domain or full URL, then test. Filtering uses the hostname only; URL paths are ignored."
         )}
       </p>
-
-      {configLoading ? (
-        <div className="flex items-center gap-2 mb-4">
-          <Spinner size={16} />
-          <span>{t("common.loading", "Loading...")}</span>
-        </div>
-      ) : (
-        <div className="grid gap-4 mb-6">
-          <Switch
-            checked={enabled}
-            label={t("rules.decision.enableFeature", "Enable domain decisions for this profile")}
-            onChange={(e) => setEnabled(e.currentTarget.checked)}
-          />
-          <FormGroup
-            label={t("rules.decision.classifierUrl", "NextDNS classifier DoH URL")}
-            helperText={t(
-              "rules.decision.classifierHelp",
-              "Used only to classify unknown domains. Allowed names resolve with Google DNS afterwards."
-            )}
-          >
-            <InputGroup
-              value={classifierUrl}
-              onChange={(e) => setClassifierUrl(e.target.value)}
-              placeholder="https://dns.nextdns.io/xxxxxx"
-            />
-          </FormGroup>
-          <Switch
-            checked={learningEnabled}
-            disabled={!enabled || !classifierUrl.trim()}
-            label={t("rules.decision.enableLearning", "Enable classifier learning")}
-            onChange={(e) => setLearningEnabled(e.currentTarget.checked)}
-          />
-          <FormGroup label={t("rules.decision.unknownPolicy", "Unknown or unavailable policy")}>
-            <HTMLSelect
-              value={unknownPolicy}
-              onChange={(e) => setUnknownPolicy(e.target.value === "FAIL" ? "FAIL" : "BLOCK")}
-              options={[
-                { label: t("rules.decision.unknownBlock", "Block (default, no silent allow)"), value: "BLOCK" },
-                { label: t("rules.decision.unknownFail", "Fail closed (SERVFAIL)"), value: "FAIL" },
-              ]}
-            />
-          </FormGroup>
-          <div>
-            <Button
-              intent={Intent.PRIMARY}
-              loading={savingConfig}
-              onClick={() => void saveConfig()}
-              text={t("rules.decision.saveConfig", "Save decision settings")}
-            />
-          </div>
-        </div>
-      )}
-
-      {configError && (
-        <Callout intent={Intent.DANGER} className="mb-4">
-          {configError}
-        </Callout>
-      )}
 
       <form
         className="flex flex-col md:flex-row gap-3 items-stretch md:items-end"
