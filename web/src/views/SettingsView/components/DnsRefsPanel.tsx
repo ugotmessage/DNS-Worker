@@ -22,9 +22,11 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
   const teacherEntries = refs.teacher_ids
     .map((id) => allRegistryEntries(registry).find((e) => e.id === id))
     .filter(Boolean) as DnsRegistryEntryView[];
-  const firstTeacherGroup = teacherEntries[0]?.account_group;
-  const groupHasHealth = (registry?.groups || []).some(
-    (g) => g.account_group === firstTeacherGroup && g.health_block_domain && g.health_allow_domain
+  // The system picks its own test question from learned verdicts, so
+  // automatic failover needs no manual setup. Only warn while no entry
+  // has a test domain yet (no learned verdicts accumulated).
+  const autoFailoverReady = teacherEntries.some(
+    (e) => e.filter_check_block_domain || e.health_block_domain
   );
   const teacherEnabled = decisions.enabled ?? refs.teacher_ids.length > 0;
   const learningEnabled = decisions.learning_enabled ?? (teacherEnabled && refs.teacher_ids.length > 0);
@@ -60,11 +62,11 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
           {t("dnsManagement.registryUnavailable", "DNS registry could not be loaded; reference names may be incomplete.")}
         </Callout>
       )}
-      {refs.teacher_ids.length > 1 && registry && !groupHasHealth && (
+      {refs.teacher_ids.length > 1 && registry && !autoFailoverReady && (
         <Callout intent={Intent.WARNING}>
           {t(
-            "dnsManagement.healthDomainsMissing",
-            "Multiple DNS filtering entries are referenced, but the first entry's account group has no filtering test domains yet, so automatic failover is not active. Set Filtering test domains on that entry in DNS Management."
+            "dnsManagement.autoFailoverPending",
+            "Automatic failover is not judging yet: there are no learned verdicts to pick a test domain from. Once verdicts accumulate it activates on its own — nothing to set up."
           )}
         </Callout>
       )}

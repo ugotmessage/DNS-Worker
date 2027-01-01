@@ -40,6 +40,9 @@ export async function selectActiveSource(opts: {
   failover: NextDnsFailoverSettings;
   endpoints?: NextDnsEndpointConfig[];
   allowRetest?: boolean;
+  /** Custom retest (registry entries probe with their own auto-picked
+   * test domain instead of the shared materialized health domains). */
+  retestEndpoint?: (endpoint: NextDnsEndpointConfig) => Promise<void>;
 }): Promise<SelectedSource> {
   const endpoints = (opts.endpoints && opts.endpoints.length)
     ? opts.endpoints.filter((row) => row.enabled)
@@ -61,15 +64,18 @@ export async function selectActiveSource(opts: {
     if (!opts.allowRetest || !opts.failover.health) return;
     const row = rows.get(endpoint.id) || null;
     if (healthIsFresh(row, endpoint, opts.failover.health)) return;
-    const result = await runEndpointHealthCheck({
-      db: opts.db,
-      profileId: opts.profileId,
-      endpoint,
-      health: opts.failover.health
-    });
+    if (opts.retestEndpoint) {
+      await opts.retestEndpoint(endpoint);
+    } else {
+      await runEndpointHealthCheck({
+        db: opts.db,
+        profileId: opts.profileId,
+        endpoint,
+        health: opts.failover.health
+      });
+    }
     const updated = await model.getHealth(opts.profileId, endpoint.id);
     if (updated) rows.set(endpoint.id, updated);
-    void result;
   };
 
   let quotaForced: NextDnsEndpointConfig | null = null;

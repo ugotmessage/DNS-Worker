@@ -30,6 +30,7 @@ export interface DnsRegistryEntryView {
   filter_check_source: "manual" | "auto" | null;
   filter_check_block_domain: string | null;
   filter_check_allow_domain: string | null;
+  filter_check_last_probed: "block" | "both" | null;
   usage_month: number;
   references: DnsRegistryReference[];
   reference_count: number;
@@ -118,7 +119,7 @@ export function checkDnsEntry(id: string) {
 export function updateDnsGroup(group: string, body: {
   health?: {
     expected_block_domain: string;
-    expected_allow_domain: string;
+    expected_allow_domain?: string;
     primary_interval_sec: number;
     backup_interval_sec: number;
   } | null;

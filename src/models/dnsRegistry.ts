@@ -20,6 +20,7 @@ interface RegistryRow {
   filter_check_source: string | null;
   filter_check_block_domain: string | null;
   filter_check_allow_domain: string | null;
+  filter_check_last_probed: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -56,7 +57,10 @@ function toEntry(row: RegistryRow): DnsRegistryEntry {
       ? row.filter_check_source
       : null,
     filter_check_block_domain: row.filter_check_block_domain || null,
-    filter_check_allow_domain: row.filter_check_allow_domain || null
+    filter_check_allow_domain: row.filter_check_allow_domain || null,
+    filter_check_last_probed: row.filter_check_last_probed === "block" || row.filter_check_last_probed === "both"
+      ? row.filter_check_last_probed
+      : null
   };
 }
 
@@ -95,8 +99,8 @@ export class DnsRegistryModel {
             health_status, last_check_at, last_success_at, consecutive_failures,
             consecutive_successes, last_reason, check_interval_sec,
             filter_check_source, filter_check_block_domain, filter_check_allow_domain,
-            created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            filter_check_last_probed, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         entry.id,
@@ -117,6 +121,7 @@ export class DnsRegistryModel {
         entry.filter_check_source ?? null,
         entry.filter_check_block_domain ?? null,
         entry.filter_check_allow_domain ?? null,
+        entry.filter_check_last_probed ?? null,
         entry.created_at,
         entry.updated_at
       )
@@ -130,7 +135,8 @@ export class DnsRegistryModel {
       "name" | "account_group" | "enabled" | "check_interval_sec"
       | "url" | "normalized_url" | "kind" | "health_status"
       | "last_check_at" | "last_success_at" | "last_reason"
-      | "filter_check_source" | "filter_check_block_domain" | "filter_check_allow_domain">>,
+      | "filter_check_source" | "filter_check_block_domain" | "filter_check_allow_domain"
+      | "filter_check_last_probed">>,
     now: number
   ): Promise<boolean> {
     const sets: string[] = ["updated_at = ?"];
@@ -149,6 +155,7 @@ export class DnsRegistryModel {
     if (fields.filter_check_source !== undefined) { sets.push("filter_check_source = ?"); binds.push(fields.filter_check_source); }
     if (fields.filter_check_block_domain !== undefined) { sets.push("filter_check_block_domain = ?"); binds.push(fields.filter_check_block_domain); }
     if (fields.filter_check_allow_domain !== undefined) { sets.push("filter_check_allow_domain = ?"); binds.push(fields.filter_check_allow_domain); }
+    if (fields.filter_check_last_probed !== undefined) { sets.push("filter_check_last_probed = ?"); binds.push(fields.filter_check_last_probed); }
     binds.push(ownerId, id);
     const res = await this.db
       .prepare(`UPDATE dns_registry SET ${sets.join(", ")} WHERE owner_id = ? AND id = ?`)
@@ -178,6 +185,7 @@ export class DnsRegistryModel {
       filter_check_source?: "manual" | "auto" | null;
       filter_check_block_domain?: string | null;
       filter_check_allow_domain?: string | null;
+      filter_check_last_probed?: "block" | "both" | null;
     }
   ): Promise<void> {
     const sets = [
@@ -195,11 +203,12 @@ export class DnsRegistryModel {
       health.last_check_at
     ];
     if (health.filter_check_source !== undefined) {
-      sets.push("filter_check_source = ?", "filter_check_block_domain = ?", "filter_check_allow_domain = ?");
+      sets.push("filter_check_source = ?", "filter_check_block_domain = ?", "filter_check_allow_domain = ?", "filter_check_last_probed = ?");
       binds.push(
         health.filter_check_source,
         health.filter_check_block_domain ?? null,
-        health.filter_check_allow_domain ?? null
+        health.filter_check_allow_domain ?? null,
+        health.filter_check_last_probed ?? null
       );
     }
     binds.push(ownerId, id);

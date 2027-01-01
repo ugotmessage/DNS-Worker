@@ -9,7 +9,8 @@ import { selectActiveSource } from "./selector";
 import {
   endpointsForHealth,
   healthChecksEnabled,
-  readFailoverSettings
+  readFailoverSettings,
+  resolvedEndpoints
 } from "./settings";
 import { flushTelegramOutbox, queueTelegramAlert } from "./telegram";
 import { taipeiMonthKey } from "../nextdnsQuota";
@@ -68,6 +69,75 @@ export function profileEndpointIntervalSec(
   return order === 0 ? health.primary_interval_sec : health.backup_interval_sec;
 }
 
+
+/**
+ * Check one endpoint for a profile. Registry entries are probed once per
+ * DNS with their own system-picked test domain (manual override wins),
+ * and the result is mirrored into the profile health row the selector
+ * reads — so failover switching works with auto domains and never needs
+ * manual test domains. Non-registry (legacy) endpoints use the shared
+ * materialized health domains.
+ */
+async function checkEndpointForProfile(opts: {
+  env: Env;
+  profileId: string;
+  ownerId?: string;
+  endpoint: { id: string; name: string; url: string; enabled: boolean; order: number; account_group: string };
+  health: { expected_block_domain: string; expected_allow_domain?: string; primary_interval_sec: number; backup_interval_sec: number };
+  intervalSec: number;
+  fullCheck?: boolean;
+  force?: boolean;
+}): Promise<{ status: string; changed: boolean }> {
+  const model = new NextDnsFailoverModel(opts.env.DB);
+  const previous = await model.getHealth(opts.profileId, opts.endpoint.id);
+  const registryEntry = opts.ownerId
+    ? await new DnsRegistryModel(opts.env.DB).getById(opts.ownerId, opts.endpoint.id).catch(() => null)
+    : null;
+  if (registryEntry && opts.ownerId) {
+    const now = failoverNowSec();
+    const fresh = registryEntry.last_check_at
+      && now - registryEntry.last_check_at < opts.intervalSec;
+    if (!fresh || opts.fullCheck || opts.force) {
+      await runRegistryHealthCheck({
+        db: opts.env.DB,
+        entry: registryEntry,
+        quotaProfileId: opts.profileId,
+        fullCheck: opts.fullCheck
+      }).catch(() => null);
+    }
+    const freshEntry = await new DnsRegistryModel(opts.env.DB)
+      .getById(opts.ownerId, opts.endpoint.id).catch(() => registryEntry);
+    const entry = freshEntry || registryEntry;
+    const status = (["healthy", "filter_failed", "unavailable", "disabled"].includes(entry.health_status)
+      ? entry.health_status
+      : "unknown") as never;
+    await model.upsertHealth({
+      profile_id: opts.profileId,
+      endpoint_id: opts.endpoint.id,
+      classifier_fp: await fingerprintClassifierConfig(opts.endpoint.url),
+      status,
+      last_check_at: entry.last_check_at,
+      last_success_at: entry.last_success_at,
+      consecutive_failures: entry.consecutive_failures,
+      consecutive_successes: entry.consecutive_successes,
+      last_reason: entry.last_reason,
+      updated_at: now
+    });
+    return { status: entry.health_status, changed: (previous?.status ?? "unknown") !== entry.health_status };
+  }
+  if (!opts.health.expected_block_domain) {
+    return { status: previous?.status ?? "unknown", changed: false };
+  }
+  const result = await runEndpointHealthCheck({
+    db: opts.env.DB,
+    profileId: opts.profileId,
+    endpoint: opts.endpoint,
+    health: opts.health,
+    fullCheck: opts.fullCheck
+  });
+  return { status: result.status, changed: result.changed };
+}
+
 export async function runProfileFailoverJob(env: Env, profileId: string, settings: ProfileSettings | null, ownerId?: string): Promise<void> {
   if (!settings) return;
   const failover = readFailoverSettings(settings);
@@ -91,50 +161,18 @@ export async function runProfileFailoverJob(env: Env, profileId: string, setting
     const row = await model.getHealth(profileId, endpoint.id);
     const due = !row?.last_check_at || now - row.last_check_at >= interval;
     if (!due) continue;
-    // Registry entries are probed once per DNS, not once per profile:
-    // reuse a fresh registry-level result instead of probing again.
-    if (ownerId) {
-      if (registryEntry?.last_check_at && now - registryEntry.last_check_at < interval) {
-        await model.upsertHealth({
-          profile_id: profileId,
-          endpoint_id: endpoint.id,
-          classifier_fp: await fingerprintClassifierConfig(endpoint.url),
-          status: (["healthy", "filter_failed", "unavailable", "disabled"].includes(registryEntry.health_status)
-            ? registryEntry.health_status
-            : "unknown") as never,
-          last_check_at: registryEntry.last_check_at,
-          last_success_at: registryEntry.last_success_at,
-          consecutive_failures: registryEntry.consecutive_failures,
-          consecutive_successes: registryEntry.consecutive_successes,
-          last_reason: registryEntry.last_reason,
-          updated_at: now
-        });
-        continue;
-      }
-    }
     const lockKey = `health:${profileId}:${endpoint.id}`;
     const locked = await model.acquireLock(lockKey, owner, now, JOB_LOCK_TTL_SEC);
     if (!locked) continue;
     try {
-      const result = await runEndpointHealthCheck({
-        db: env.DB,
+      const result = await checkEndpointForProfile({
+        env,
         profileId,
+        ownerId,
         endpoint,
-        health: failover.health
+        health: failover.health,
+        intervalSec: interval
       });
-      if (ownerId) {
-        const row = await model.getHealth(profileId, endpoint.id);
-        if (row) {
-          await new DnsRegistryModel(env.DB).recordHealth(ownerId, endpoint.id, {
-            status: row.status,
-            last_check_at: row.last_check_at || now,
-            last_success_at: row.last_success_at,
-            consecutive_failures: row.consecutive_failures,
-            consecutive_successes: row.consecutive_successes,
-            last_reason: row.last_reason
-          }).catch(() => {});
-        }
-      }
       if (result.changed) {
         await queueTelegramAlert({
           db: env.DB,
@@ -153,7 +191,18 @@ export async function runProfileFailoverJob(env: Env, profileId: string, setting
     profileId,
     failover,
     endpoints,
-    allowRetest: true
+    allowRetest: true,
+    retestEndpoint: async (endpoint) => {
+      await checkEndpointForProfile({
+        env,
+        profileId,
+        ownerId,
+        endpoint,
+        health: failover.health!,
+        intervalSec: profileEndpointIntervalSec(endpoint.order, failover.health!, null),
+        force: true
+      });
+    }
   });
   if (selected.switched) {
     await pipeline.clearCache(profileId, false, env);
@@ -204,23 +253,42 @@ export async function runImmediateHealthChecks(opts: {
   endpointId?: string;
 }): Promise<void> {
   const failover = readFailoverSettings(opts.settings);
-  if (!failover.health) return;
-  const endpoints = endpointsForHealth(opts.settings).filter((row) => !opts.endpointId || row.id === opts.endpointId);
+  const endpoints = resolvedEndpoints(opts.settings)
+    .filter((row) => !opts.endpointId || row.id === opts.endpointId);
+  if (!endpoints.length) return;
+  const profileRow = await opts.env.DB
+    .prepare("SELECT owner_id FROM profiles WHERE id = ?")
+    .bind(opts.profileId)
+    .first<{ owner_id: string }>()
+    .catch(() => null);
+  const health = failover.health || {
+    expected_block_domain: "",
+    primary_interval_sec: 900,
+    backup_interval_sec: 3600
+  };
   for (const endpoint of endpoints) {
-    await runEndpointHealthCheck({
+    if (profileRow?.owner_id || failover.health) {
+      await checkEndpointForProfile({
+        env: opts.env,
+        profileId: opts.profileId,
+        ownerId: profileRow?.owner_id,
+        endpoint,
+        health,
+        intervalSec: 0,
+        fullCheck: true,
+        force: true
+      }).catch(() => null);
+    }
+  }
+  if (failover.health) {
+    await selectActiveSource({
       db: opts.env.DB,
       profileId: opts.profileId,
-      endpoint,
-      health: failover.health
+      failover,
+      endpoints: endpointsForHealth(opts.settings),
+      allowRetest: false
     });
   }
-  await selectActiveSource({
-    db: opts.env.DB,
-    profileId: opts.profileId,
-    failover,
-    endpoints: endpointsForHealth(opts.settings),
-    allowRetest: false
-  });
   await pipeline.clearCache(opts.profileId, false, opts.env);
 }
 
@@ -270,6 +338,9 @@ export async function runRegistryHealthJobs(env: Env): Promise<void> {
         : null,
       filter_check_block_domain: (raw.filter_check_block_domain as string) || null,
       filter_check_allow_domain: (raw.filter_check_allow_domain as string) || null,
+      filter_check_last_probed: raw.filter_check_last_probed === "block" || raw.filter_check_last_probed === "both"
+        ? (raw.filter_check_last_probed as "block" | "both")
+        : null,
       created_at: Number(raw.created_at || 0),
       updated_at: Number(raw.updated_at || 0)
     };

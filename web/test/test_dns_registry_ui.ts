@@ -31,6 +31,7 @@ const entry = (id: string, name: string, kind: "nextdns" | "doh") => ({
   filter_check_source: null,
   filter_check_block_domain: null,
   filter_check_allow_domain: null,
+  filter_check_last_probed: null,
   usage_month: 0,
   references: [],
   reference_count: 0
@@ -174,7 +175,11 @@ for (const { name, data } of locales) {
     "dnsManagement.connectivity", "dnsManagement.filteringCapability", "dnsManagement.checkInterval",
     "dnsManagement.filterTestDomains", "dnsManagement.filterBlockDomain", "dnsManagement.filterAllowDomain",
     "dnsManagement.filterCheckSourceAuto", "dnsManagement.filterCheckSourceManual",
-    "dnsManagement.filterCheckUsedDomains", "dnsManagement.dnsUrl", "dnsManagement.dnsUrlHelp",
+    "dnsManagement.filterCheckTitle", "dnsManagement.filterCheckHelp",
+    "dnsManagement.filterCheckAutoBlockDomain", "dnsManagement.filterManualOverride",
+    "dnsManagement.filterCheckLastProbedBlock", "dnsManagement.filterCheckLastProbedBoth",
+    "dnsManagement.autoFailoverPending", "dnsManagement.reasonExpectedAllowBlocked",
+    "dnsManagement.dnsUrl", "dnsManagement.dnsUrlHelp",
     "dnsManagement.errorUrlAlreadyExists", "dnsManagement.errorUrlKindConflictFiltering",
     "dnsManagement.errorUrlKindConflictAllowResolver",
     "dnsManagement.intervalNone", "dnsManagement.intervalInherit", "dnsManagement.lastCheck"
@@ -210,6 +215,9 @@ assert.equal(filteringStatus(statusEntry({ health_status: "unavailable" })), "un
 assert.equal(connectivityStatus(statusEntry({ health_status: "unknown", last_check_at: null })), "not_checked");
 assert.equal(filteringStatus(statusEntry({ kind: "doh", health_status: "healthy" })), "not_applicable");
 assert.equal(lastReasonKey("filtering_unverified"), "dnsManagement.reasonFilteringUnverified");
+assert.equal(lastReasonKey("expected_allow_blocked"), "dnsManagement.reasonExpectedAllowBlocked");
+// Manual block domain alone is enough; allow side is optional.
+assert.equal(filteringStatus(statusEntry({ health_block_domain: "ads.test" })), "unverified_stale");
 assert.equal(lastReasonKey("rcode_2"), "dnsManagement.reasonGeneric");
 assert.deepEqual([...CHECK_INTERVAL_OPTIONS_SEC], [300, 900, 1800, 3600, 10800, 0]);
 
@@ -218,13 +226,37 @@ assert.deepEqual([...CHECK_INTERVAL_OPTIONS_SEC], [300, 900, 1800, 3600, 10800, 
 const dnsView = read("../src/views/DnsManagementView/index.tsx");
 for (const key of [
   "dnsManagement.connectivity", "dnsManagement.filteringCapability", "dnsManagement.lastCheck",
-  "dnsManagement.checkInterval", "dnsManagement.filterTestDomains",
+  "dnsManagement.checkInterval", "dnsManagement.filterCheckTitle", "dnsManagement.filterCheckHelp",
+  "dnsManagement.filterCheckAutoBlockDomain", "dnsManagement.filterManualOverride",
   "dnsManagement.filterBlockDomain", "dnsManagement.filterAllowDomain", "dnsManagement.checkNow",
-  "dnsManagement.dnsUrl", "dnsManagement.filterCheckSourceAuto",
-  "dnsManagement.filterCheckSourceManual", "dnsManagement.filterCheckUsedDomains"
+  "dnsManagement.dnsUrl", "dnsManagement.filterCheckLastProbedBlock",
+  "dnsManagement.filterCheckLastProbedBoth"
 ]) {
   assert.ok(dnsView.includes(`"${key}"`), `DnsManagementView uses ${key}`);
 }
 assert.ok(!dnsView.includes("entry.last_reason}"), "raw last_reason enum must not be displayed");
 assert.ok(dnsView.includes("relativeTime(entry.last_check_at"), "list row shows relative last-check time");
 console.log("PASS generic filtering terminology and split status");
+
+// --- System picks its own test question (Park 2027-01-01): manual test
+// domains are an advanced override, never presented as required setup,
+// and routine checks probe only the blocked domain. ---
+for (const { name, data } of locales) {
+  const dns = JSON.stringify(data.dnsManagement);
+  for (const banned of [
+    "手動設定測試網域", "手动设置测试域名", "set test domains manually",
+    "仍需要手動測試網域", "仍需要手动测试域名", "still needs manual test domains",
+    "請到 DNS 管理", "请到 DNS 管理"
+  ]) {
+    assert.ok(!dns.includes(banned), `${name} must not imply manual test domains are required: ${banned}`);
+  }
+}
+assert.equal(lookup(locales[1].data, "dnsManagement.filterManualOverride"),
+  "進階：手動指定（不填就自動）");
+assert.ok(lookup(locales[1].data, "dnsManagement.filterCheckHelp")!.includes("只問封鎖網域一次"));
+assert.ok(lookup(locales[1].data, "dnsManagement.filterCheckHelp")!.includes("不用設定"));
+assert.ok(lookup(locales[1].data, "dnsManagement.autoFailoverPending")!.includes("不用設定任何東西"));
+const refsPanel = read("../src/views/SettingsView/components/DnsRefsPanel.tsx");
+assert.ok(refsPanel.includes("autoFailoverReady"), "failover warning keyed on auto test domain");
+assert.ok(!refsPanel.includes("healthDomainsMissing"), "no manual-setup warning in refs panel");
+console.log("PASS system-picked test question copy");

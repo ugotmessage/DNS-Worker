@@ -76,11 +76,11 @@ export function filteringStatus(entry: StatusEntry): FilteringStatus {
       // The last round had no test domains at all (nothing manual, no
       // learned verdicts yet), so it verified connectivity only. If
       // domains exist now, the next round verifies filtering too.
-      return (entry.health_block_domain && entry.health_allow_domain) || entry.filter_check_source
+      return entry.health_block_domain || entry.filter_check_source
         ? "unverified_stale"
         : "unverified_no_domains";
     default:
-      return (entry.health_block_domain && entry.health_allow_domain) || entry.filter_check_source
+      return entry.health_block_domain || entry.filter_check_source
         ? "unverified_not_checked"
         : "unverified_no_domains";
   }
@@ -95,6 +95,7 @@ export function lastReasonKey(reason: string | null | undefined): string | null 
     case "ok": return "dnsManagement.reasonOk";
     case "filtering_unverified": return "dnsManagement.reasonFilteringUnverified";
     case "expected_block_allowed": return "dnsManagement.reasonExpectedBlockAllowed";
+    case "expected_allow_blocked": return "dnsManagement.reasonExpectedAllowBlocked";
     case "timeout": return "dnsManagement.reasonTimeout";
     case "unexpected_health_result": return "dnsManagement.reasonUnexpected";
     case "disabled": return "dnsManagement.reasonDisabled";

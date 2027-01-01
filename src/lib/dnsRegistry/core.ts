@@ -92,6 +92,8 @@ export interface DnsRegistryEntry {
   filter_check_source?: "manual" | "auto" | null;
   filter_check_block_domain?: string | null;
   filter_check_allow_domain?: string | null;
+  /** What the last round actually probed: "block" only, or "both". */
+  filter_check_last_probed?: "block" | "both" | null;
   created_at: number;
   updated_at: number;
   builtin?: boolean;

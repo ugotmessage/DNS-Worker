@@ -18,10 +18,12 @@ import {
   sanitizeCheckIntervalSec,
   validateDnsUrl
 } from "../src/lib/dnsRegistry/core";
-import { profileEndpointIntervalSec, runRegistryHealthJobs } from "../src/lib/nextdnsFailover/jobs";
+import { profileEndpointIntervalSec, runProfileFailoverJob, runRegistryHealthJobs } from "../src/lib/nextdnsFailover/jobs";
+import { NextDnsFailoverModel } from "../src/models/nextdnsFailover";
 import {
   migrateOwnerToRegistry,
   referencesForEntry,
+  syncOwnerProfiles,
   validateDnsRefs
 } from "../src/lib/dnsRegistry/sync";
 import { DnsRegistryModel } from "../src/models/dnsRegistry";
@@ -356,10 +358,14 @@ async function main() {
 
     const probed: string[] = [];
     let adsBlocked = true;
+    let allBlocked = false;
     let transportDown = false;
     setDomainDecisionProbeForTests(async (url, domain) => {
       probed.push(domain);
       if (transportDown) return emptyObservation(true);
+      if (allBlocked && url.includes("nextdns") && (domain === "ads.learned.test" || domain === "ok.learned.test")) {
+        return observeDnsPacket(packet(domain, 3));
+      }
       if (domain === "ads.learned.test" && url.includes("nextdns") && adsBlocked) {
         return observeDnsPacket(packet(domain, 3));
       }
@@ -381,15 +387,69 @@ async function main() {
     assert.equal(learnedAfter!.n, learnedBefore!.n, "health probes never write learned verdicts");
 
     // Pinned domains stay pinned even when a newer BLOCK verdict appears.
+    // Routine round probes only the block domain: one question proves
+    // connectivity and filtering, half the quota of probing both.
     await seedLearned("newer.learned.test", "BLOCK", t0 + 50);
     probed.length = 0;
     const pinnedEntry = (await autoModel.getById("owner-c", autoTeacher.id))!;
     assert.equal(pinnedEntry.filter_check_block_domain, "ads.learned.test");
-    await runRegistryHealthCheck({ db: auto.db, entry: pinnedEntry, quotaProfileId: "pa" });
-    assert.ok(!probed.includes("newer.learned.test"), "auto domains are pinned, not re-picked each round");
+    const routineResult = await runRegistryHealthCheck({ db: auto.db, entry: pinnedEntry, quotaProfileId: "pa" });
+    assert.equal(routineResult.status, "healthy");
+    assert.equal(routineResult.filter_check_last_probed, "block");
+    assert.deepEqual([...new Set(probed)], ["ads.learned.test"],
+      "routine check probes only the block domain, not the allow domain or example.com");
 
-    // Filtering stops blocking the pinned domain -> filter_failed.
+    // Manual full check probes both domains.
+    probed.length = 0;
+    const fullResult = await runRegistryHealthCheck({
+      db: auto.db,
+      entry: (await autoModel.getById("owner-c", autoTeacher.id))!,
+      quotaProfileId: "pa",
+      fullCheck: true
+    });
+    assert.equal(fullResult.status, "healthy");
+    assert.equal(fullResult.filter_check_last_probed, "both");
+    assert.deepEqual([...new Set(probed)].sort(), ["ads.learned.test", "ok.learned.test"]);
+
+    // "Everything blocked" is caught when the allow side is probed, and
+    // the next routine round re-verifies the allow side instead of
+    // letting the block probe alone declare recovery.
+    allBlocked = true;
+    const allBlockedResult = await runRegistryHealthCheck({
+      db: auto.db,
+      entry: (await autoModel.getById("owner-c", autoTeacher.id))!,
+      quotaProfileId: "pa",
+      fullCheck: true
+    });
+    assert.equal(allBlockedResult.status, "filter_failed");
+    assert.equal(allBlockedResult.reason, "expected_allow_blocked");
+    probed.length = 0;
+    const stillBlocked = await runRegistryHealthCheck({
+      db: auto.db,
+      entry: (await autoModel.getById("owner-c", autoTeacher.id))!,
+      quotaProfileId: "pa"
+    });
+    assert.equal(stillBlocked.status, "filter_failed", "all-blocked does not masquerade as recovery");
+    assert.deepEqual([...new Set(probed)].sort(), ["ads.learned.test", "ok.learned.test"]);
+    allBlocked = false;
+    const recovered = await runRegistryHealthCheck({
+      db: auto.db,
+      entry: (await autoModel.getById("owner-c", autoTeacher.id))!,
+      quotaProfileId: "pa"
+    });
+    assert.equal(recovered.status, "healthy");
+    probed.length = 0;
+    await runRegistryHealthCheck({
+      db: auto.db,
+      entry: (await autoModel.getById("owner-c", autoTeacher.id))!,
+      quotaProfileId: "pa"
+    });
+    assert.deepEqual([...new Set(probed)], ["ads.learned.test"], "back to single-probe routine after recovery");
+
+    // Filtering stops blocking the pinned domain -> filter_failed, and
+    // the abnormal block result triggers the allow-side probe.
     adsBlocked = false;
+    probed.length = 0;
     const failedResult = await runRegistryHealthCheck({
       db: auto.db,
       entry: (await autoModel.getById("owner-c", autoTeacher.id))!,
@@ -397,6 +457,8 @@ async function main() {
     });
     assert.equal(failedResult.status, "filter_failed");
     assert.equal(failedResult.filter_check_source, "auto");
+    assert.deepEqual([...new Set(probed)].sort(), ["ads.learned.test", "ok.learned.test"],
+      "abnormal block result probes the allow domain to tell failure modes apart");
 
     // Unreachable is connectivity, not a filtering failure.
     adsBlocked = true;
@@ -435,13 +497,121 @@ async function main() {
       ...groupsNow[0], health_block_domain: null, health_allow_domain: null, updated_at: t0
     });
 
-    // No learned verdicts for the backup entry -> connectivity only.
+    // Manual override: block domain only works (allow side optional),
+    // and allow domain only pairs with the auto-picked block domain.
+    const autoEnvEarly = { DB: auto.db } as unknown as Env;
+    const userCEarly = { id: "owner-c", role: "user" } as unknown as User;
+    const patchEarly = (id: string, body: Record<string, unknown>) => handleDnsRegistryRequest(
+      new Request(`https://example.test/api/account/dns-registry/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }),
+      autoEnvEarly, userCEarly, ["api", "account", "dns-registry", id], ctx
+    );
+    setDomainDecisionProbeForTests(async (url, domain) => {
+      probed.push(domain);
+      if ((domain === "ads.manual.test" || domain === "ads.learned.test" || domain === "newer.learned.test") && url.includes("nextdns")) {
+        return observeDnsPacket(packet(domain, 3));
+      }
+      return observeDnsPacket(packet(domain));
+    });
+    const blockOnlyRes = await patchEarly(autoTeacher.id, {
+      health_block_domain: "ads.manual.test", health_allow_domain: ""
+    });
+    assert.equal(blockOnlyRes.status, 200, "manual block domain alone is accepted");
+    const blockOnlyBody = await blockOnlyRes.json() as { entry: Record<string, unknown> };
+    assert.equal(blockOnlyBody.entry.health_status, "healthy");
+    assert.equal(blockOnlyBody.entry.health_block_domain, "ads.manual.test");
+    assert.equal(blockOnlyBody.entry.health_allow_domain, null);
+    assert.equal(blockOnlyBody.entry.filter_check_source, "manual");
+    const allowOnlyRes = await patchEarly(autoTeacher.id, {
+      health_block_domain: "", health_allow_domain: "ok.manualallow.test"
+    });
+    assert.equal(allowOnlyRes.status, 200, "manual allow domain alone is accepted");
+    const allowOnlyBody = await allowOnlyRes.json() as { entry: Record<string, unknown> };
+    assert.equal(allowOnlyBody.entry.health_status, "healthy");
+    assert.equal(allowOnlyBody.entry.health_block_domain, null);
+    assert.equal(allowOnlyBody.entry.filter_check_source, "auto",
+      "allow-only override pairs with the auto-picked block domain");
+    assert.ok(String(allowOnlyBody.entry.filter_check_block_domain).endsWith(".learned.test"));
+    assert.equal(allowOnlyBody.entry.filter_check_allow_domain, "ok.manualallow.test");
+    await patchEarly(autoTeacher.id, { health_block_domain: "", health_allow_domain: "" });
+
+    // Failover switching with zero manual domains: auto-picked block
+    // domains drive the profile job and switch to the backup when the
+    // primary stops blocking.
+    const fp2 = await fingerprintClassifierConfig(TEACHER2);
+    await auto.db.prepare(
+      "INSERT INTO domain_learned_verdicts (profile_id, classifier_fp, domain, verdict, learned_at) VALUES (?, ?, ?, ?, ?)"
+    ).bind("pa", fp2, "ads.backup.test", "BLOCK", t0 + 20).run();
+    await auto.db.prepare(
+      "INSERT INTO domain_learned_verdicts (profile_id, classifier_fp, domain, verdict, learned_at) VALUES (?, ?, ?, ?, ?)"
+    ).bind("pa", fp2, "ok.backup.test", "ALLOW", t0 + 10).run();
+    const enableBackup = await profileSettings(auto.db, "pa");
+    enableBackup.dns_refs!.disabled_teacher_ids = [];
+    await auto.db.prepare("UPDATE profiles SET settings = ? WHERE id = ?")
+      .bind(JSON.stringify(enableBackup), "pa").run();
+    await syncOwnerProfiles(auto.db, "owner-c");
+    setDomainDecisionProbeForTests(async (url, domain) => {
+      probed.push(domain);
+      if ((domain === "ads.learned.test" || domain === "newer.learned.test") && url.includes("aaa111")) return observeDnsPacket(packet(domain, 3));
+      if (domain === "ads.backup.test" && url.includes("bbb222")) return observeDnsPacket(packet(domain, 3));
+      return observeDnsPacket(packet(domain));
+    });
+    await runRegistryHealthCheck({
+      db: auto.db,
+      entry: (await autoModel.getById("owner-c", autoBackup.id))!,
+      quotaProfileId: "pa"
+    });
+    await runRegistryHealthCheck({
+      db: auto.db,
+      entry: (await autoModel.getById("owner-c", autoTeacher.id))!,
+      quotaProfileId: "pa"
+    });
+    const materialized = await profileSettings(auto.db, "pa");
+    assert.ok(materialized.domain_decisions?.health?.expected_block_domain?.endsWith(".learned.test"),
+      "auto-picked block domain materializes into failover health config");
+    // Primary stops blocking; both entries due for a check.
+    setDomainDecisionProbeForTests(async (url, domain) => {
+      probed.push(domain);
+      if (domain === "ads.backup.test" && url.includes("bbb222")) return observeDnsPacket(packet(domain, 3));
+      return observeDnsPacket(packet(domain));
+    });
+    await auto.db.prepare("UPDATE dns_registry SET last_check_at = ? WHERE owner_id = ?")
+      .bind(Math.floor(Date.now() / 1000) - 100000, "owner-c").run();
+    probed.length = 0;
+    await runProfileFailoverJob(autoEnvEarly, "pa", await profileSettings(auto.db, "pa"), "owner-c");
+    const failoverState = await new NextDnsFailoverModel(auto.db).getFailoverState("pa");
+    assert.equal(failoverState?.active_endpoint_id, autoBackup.id,
+      "auto domains drive failover switching with no manual test domains");
+    assert.ok(!probed.includes("example.com"));
+
+    // No learned verdicts yet -> connectivity only, until verdicts
+    // accumulate and the system can pick its own test question.
+    const freshEntry = {
+      ...(await autoModel.getById("owner-c", autoBackup.id))!,
+      id: "fresh-entry-eee555",
+      name: "Fresh",
+      url: "https://dns.nextdns.io/eee555",
+      normalized_url: "https://dns.nextdns.io/eee555",
+      account_group: "default",
+      health_status: "unknown" as const,
+      last_check_at: null,
+      last_success_at: null,
+      last_reason: null,
+      filter_check_source: null,
+      filter_check_block_domain: null,
+      filter_check_allow_domain: null,
+      filter_check_last_probed: null
+    };
+    await autoModel.insert(freshEntry);
     probed.length = 0;
     setDomainDecisionProbeForTests(async (_url, domain) => {
       probed.push(domain);
       return observeDnsPacket(packet(domain));
     });
-    const unverified = await runRegistryHealthCheck({ db: auto.db, entry: autoBackup, quotaProfileId: "pa" });
+    const unverified = await runRegistryHealthCheck({ db: auto.db, entry: freshEntry, quotaProfileId: "pa" });
     assert.equal(unverified.status, "reachable");
     assert.equal(unverified.reason, "filtering_unverified");
     assert.equal(unverified.filter_check_source, null);
@@ -495,7 +665,7 @@ async function main() {
     withQuad.dns_refs!.allow_resolver_ids = [quadId];
     await auto.db.prepare("UPDATE profiles SET settings = ? WHERE id = ?")
       .bind(JSON.stringify(withQuad), "pa").run();
-    const allowKindRes = await patchEntry(quadId, { url: "eee555" });
+    const allowKindRes = await patchEntry(quadId, { url: "999aaa" });
     assert.equal(allowKindRes.status, 409);
     assert.equal(((await allowKindRes.json()) as { error: string }).error,
       "dns_url_kind_conflict_allow_resolver");

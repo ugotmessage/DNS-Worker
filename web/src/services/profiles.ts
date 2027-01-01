@@ -462,7 +462,7 @@ export interface NextDnsFailoverConfig {
   }>;
   health: {
     expected_block_domain: string;
-    expected_allow_domain: string;
+    expected_allow_domain?: string;
     primary_interval_sec: number;
     backup_interval_sec: number;
   } | null;

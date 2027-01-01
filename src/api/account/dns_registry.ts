@@ -18,7 +18,7 @@ import { pipeline } from "../../pipeline";
 import { generateId } from "../../utils/crypto";
 import { taipeiMonthBounds } from "../../lib/nextdnsQuota";
 import { sendTelegramNow } from "../../lib/nextdnsFailover/telegram";
-import { sanitizeHealthConfig, sanitizeQuotaPolicy } from "../../lib/nextdnsFailover/settings";
+import { sanitizeHealthConfig, sanitizeHealthDomain, sanitizeQuotaPolicy } from "../../lib/nextdnsFailover/settings";
 import {
   builtinDnsEntries,
   defaultDnsName,
@@ -118,6 +118,7 @@ async function publicEntry(
     filter_check_source: isFilteringKind(entry.kind) ? (entry.filter_check_source ?? null) : null,
     filter_check_block_domain: isFilteringKind(entry.kind) ? (entry.filter_check_block_domain ?? null) : null,
     filter_check_allow_domain: isFilteringKind(entry.kind) ? (entry.filter_check_allow_domain ?? null) : null,
+    filter_check_last_probed: isFilteringKind(entry.kind) ? (entry.filter_check_last_probed ?? null) : null,
     usage_month: usage.get(entry.normalized_url) || 0,
     references,
     reference_count: references.length
@@ -219,7 +220,27 @@ export async function handleDnsRegistryRequest(
       try { body = await request.json() as Record<string, unknown>; }
       catch { return json({ error: "invalid_json" }, 400); }
       const health = sanitizeHealthConfig(body.health, false);
-      if (!health.ok) return json({ error: health.error }, 400);
+      const rawHealthDomains = (body.health && typeof body.health === "object")
+        ? body.health as Record<string, unknown>
+        : null;
+      const groupBlockRaw = typeof rawHealthDomains?.expected_block_domain === "string"
+        ? rawHealthDomains.expected_block_domain.trim() : "";
+      const groupAllowRaw = typeof rawHealthDomains?.expected_allow_domain === "string"
+        ? rawHealthDomains.expected_allow_domain.trim() : "";
+      let groupBlockDomain: string | null = null;
+      let groupAllowDomain: string | null = null;
+      if (groupBlockRaw) {
+        groupBlockDomain = sanitizeHealthDomain(groupBlockRaw);
+        if (!groupBlockDomain) return json({ error: "invalid_health_domains" }, 400);
+      }
+      if (groupAllowRaw) {
+        groupAllowDomain = sanitizeHealthDomain(groupAllowRaw);
+        if (!groupAllowDomain) return json({ error: "invalid_health_domains" }, 400);
+      }
+      if (groupBlockDomain && groupBlockDomain === groupAllowDomain) {
+        return json({ error: "health_domains_must_differ" }, 400);
+      }
+      if (!health.ok && groupBlockDomain) return json({ error: health.error }, 400);
       const quota = sanitizeQuotaPolicy(body.quota);
       if (!quota.ok) return json({ error: quota.error }, 400);
       if (quota.value.designated_backup_id) {
@@ -240,11 +261,11 @@ export async function handleDnsRegistryRequest(
       const row: DnsRegistryGroup = {
         owner_id: user.id,
         account_group: group,
-        health_block_domain: health.value?.expected_block_domain || null,
-        health_allow_domain: health.value?.expected_allow_domain || null,
-        primary_interval_sec: health.value?.primary_interval_sec
+        health_block_domain: groupBlockDomain,
+        health_allow_domain: groupAllowDomain,
+        primary_interval_sec: (health.ok ? health.value?.primary_interval_sec : undefined)
           || submittedInterval(rawHealth?.primary_interval_sec, 900),
-        backup_interval_sec: health.value?.backup_interval_sec
+        backup_interval_sec: (health.ok ? health.value?.backup_interval_sec : undefined)
           || submittedInterval(rawHealth?.backup_interval_sec, 3600),
         monthly_budget: quota.value.monthly_budget ?? null,
         auto_failover_on_threshold: quota.value.auto_failover_on_threshold,
@@ -335,6 +356,7 @@ export async function handleDnsRegistryRequest(
             fields.filter_check_source = null;
             fields.filter_check_block_domain = null;
             fields.filter_check_allow_domain = null;
+            fields.filter_check_last_probed = null;
             urlChanged = true;
           }
         }
@@ -371,16 +393,16 @@ export async function handleDnsRegistryRequest(
           const existing = groups.find((g) => g.account_group === targetGroup);
           let blockDomain: string | null = null;
           let allowDomain: string | null = null;
-          if (blockRaw || allowRaw) {
-            const health = sanitizeHealthConfig({
-              expected_block_domain: blockRaw,
-              expected_allow_domain: allowRaw,
-              primary_interval_sec: existing?.primary_interval_sec || 900,
-              backup_interval_sec: existing?.backup_interval_sec || 3600
-            }, true);
-            if (!health.ok || !health.value) return json({ error: health.ok ? "invalid_health_domains" : health.error }, 400);
-            blockDomain = health.value.expected_block_domain;
-            allowDomain = health.value.expected_allow_domain;
+          if (blockRaw) {
+            blockDomain = sanitizeHealthDomain(blockRaw);
+            if (!blockDomain) return json({ error: "invalid_health_domains" }, 400);
+          }
+          if (allowRaw) {
+            allowDomain = sanitizeHealthDomain(allowRaw);
+            if (!allowDomain) return json({ error: "invalid_health_domains" }, 400);
+          }
+          if (blockDomain && blockDomain === allowDomain) {
+            return json({ error: "health_domains_must_differ" }, 400);
           }
           await model.upsertGroup({
             owner_id: user.id,
@@ -404,7 +426,8 @@ export async function handleDnsRegistryRequest(
           await runRegistryHealthCheck({
             db: env.DB,
             entry: updated || entry,
-            quotaProfileId: references[0]?.profile_id
+            quotaProfileId: references[0]?.profile_id,
+            fullCheck: true
           }).catch(() => null);
         }
         const fresh = await model.getById(user.id, entry.id);
@@ -426,7 +449,8 @@ export async function handleDnsRegistryRequest(
         const result = await runRegistryHealthCheck({
           db: env.DB,
           entry,
-          quotaProfileId: references[0]?.profile_id
+          quotaProfileId: references[0]?.profile_id,
+          fullCheck: true
         });
         const fresh = await model.getById(user.id, entry.id);
         const usage = await usageByUrl(env, user.id);

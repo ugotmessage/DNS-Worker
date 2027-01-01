@@ -4,10 +4,13 @@
  * at once — connectivity and filtering capability — so there is no separate
  * "ping" check:
  *
- * - Filtering entries with test domains (manual account-group domains, or
- *   auto domains pinned from learned verdicts) probe one expected-block
- *   and one expected-allow domain. Getting verdicts back proves the entry
- *   is reachable; the verdicts themselves prove filtering still works.
+ * - The system picks its own test question: an expected-block domain,
+ *   auto-picked from learned verdicts and pinned (a manual account-group
+ *   domain is only an advanced override). A routine round probes that
+ *   one domain — a BLOCK verdict proves connectivity and filtering at
+ *   once, so there is no second probe to pay quota for. The expected-
+ *   allow domain is probed only at baseline setup, on abnormal results,
+ *   on recovery, and on manual checks, to catch "everything blocked".
  * - Only when no test domains exist at all (nothing manual, no learned
  *   verdicts yet) does the round fall back to a plain resolution probe,
  *   which verifies connectivity only and says so.
@@ -23,7 +26,8 @@ import { HEALTH_CHECK_DEADLINE_MS, HEALTH_TIMEOUT_FAIL_THRESHOLD } from "../next
 import { probeDnsEndpoint } from "../domainDecisions/probe";
 import { fingerprintClassifierConfig } from "../domainDecisions/fingerprint";
 import { normalizeDecisionHostname } from "../domainDecisions/normalize";
-import { referencesForEntry } from "./sync";
+import { referencesForEntry, syncOwnerProfiles } from "./sync";
+import { allowProbeNeeded, evaluateFilterProbe } from "../nextdnsFailover/health";
 import type { DnsRegistryEntry } from "./core";
 
 export interface RegistryHealthResult {
@@ -34,12 +38,15 @@ export interface RegistryHealthResult {
   filter_check_source: "manual" | "auto" | null;
   filter_check_block_domain: string | null;
   filter_check_allow_domain: string | null;
+  filter_check_last_probed: "block" | "both" | null;
 }
 
 interface FilterCheckDomains {
   source: "manual" | "auto";
   blockDomain: string;
   allowDomain: string | null;
+  /** Same source/domains as last round and that round ended healthy. */
+  baselineEstablished: boolean;
 }
 
 function validLearnedDomain(domain: string): string | null {
@@ -104,30 +111,47 @@ async function resolveFilterCheckDomains(
   entry: DnsRegistryEntry,
   group: DnsRegistryGroup | undefined
 ): Promise<FilterCheckDomains | null> {
-  // Manual account-group domains always win over auto-picked ones.
-  if (group?.health_block_domain && group?.health_allow_domain) {
-    return {
-      source: "manual",
-      blockDomain: group.health_block_domain,
-      allowDomain: group.health_allow_domain
-    };
-  }
-  // Pinned auto domains stay pinned; only fill a missing allow side once
-  // an ALLOW verdict has been learned.
+  const manualBlock = group?.health_block_domain || null;
+  const manualAllow = group?.health_allow_domain || null;
   const pinnedBlock = entry.filter_check_source === "auto"
     ? validLearnedDomain(entry.filter_check_block_domain || "")
     : null;
   const pinnedAllow = entry.filter_check_source === "auto"
     ? validLearnedDomain(entry.filter_check_allow_domain || "")
     : null;
-  if (pinnedBlock && pinnedAllow) {
-    return { source: "auto", blockDomain: pinnedBlock, allowDomain: pinnedAllow };
+
+  // Manual override wins for the block domain; the allow side is
+  // optional everywhere. A manual allow domain without a manual block
+  // domain pairs with the auto-picked block domain — the system still
+  // picks the test question, the user only overrode the allow side.
+  let source: "manual" | "auto";
+  let blockDomain: string | null;
+  let allowDomain: string | null;
+  if (manualBlock) {
+    source = "manual";
+    blockDomain = manualBlock;
+    allowDomain = manualAllow;
+    if (!allowDomain) {
+      const picked = await pickAutoFilterDomains(db, entry);
+      allowDomain = pinnedAllow || (picked.allowDomain !== blockDomain ? picked.allowDomain : null);
+    }
+  } else {
+    source = "auto";
+    const picked = pinnedBlock && (pinnedAllow || manualAllow)
+      ? { blockDomain: pinnedBlock, allowDomain: pinnedAllow }
+      : await pickAutoFilterDomains(db, entry);
+    blockDomain = pinnedBlock || picked.blockDomain;
+    if (!blockDomain) return null;
+    allowDomain = manualAllow || pinnedAllow
+      || (picked.allowDomain !== blockDomain ? picked.allowDomain : null);
   }
-  const picked = await pickAutoFilterDomains(db, entry);
-  const blockDomain = pinnedBlock || picked.blockDomain;
-  if (!blockDomain) return null;
-  const allowDomain = pinnedAllow || (picked.allowDomain !== blockDomain ? picked.allowDomain : null);
-  return { source: "auto", blockDomain, allowDomain };
+  if (allowDomain === blockDomain) allowDomain = null;
+  const baselineEstablished =
+    entry.filter_check_source === source
+    && entry.filter_check_block_domain === blockDomain
+    && (entry.filter_check_allow_domain || null) === allowDomain
+    && entry.health_status === "healthy";
+  return { source, blockDomain, allowDomain, baselineEstablished };
 }
 
 export async function runRegistryHealthCheck(opts: {
@@ -135,6 +159,8 @@ export async function runRegistryHealthCheck(opts: {
   entry: DnsRegistryEntry;
   /** Attribute NextDNS probe quota to a referencing profile when known. */
   quotaProfileId?: string;
+  /** Manual check: probe the allow domain too, not just the block domain. */
+  fullCheck?: boolean;
 }): Promise<RegistryHealthResult> {
   const model = new DnsRegistryModel(opts.db);
   const entry = opts.entry;
@@ -146,6 +172,7 @@ export async function runRegistryHealthCheck(opts: {
   let successes = entry.consecutive_successes || 0;
   let lastSuccess = entry.last_success_at;
   let filterCheck: FilterCheckDomains | null = null;
+  let lastProbed: "block" | "both" | null = null;
 
   if (!entry.enabled) {
     status = "disabled";
@@ -157,45 +184,46 @@ export async function runRegistryHealthCheck(opts: {
     const group = groups.find((g) => g.account_group === entry.account_group);
     filterCheck = await resolveFilterCheckDomains(opts.db, entry, group);
     if (filterCheck) {
-      // One probe round for both facts: verdicts coming back prove
-      // connectivity, and the verdicts prove filtering. No separate
-      // example.com connectivity probe on top.
+      // Routine round: one probe. The block domain's verdict proves
+      // connectivity and filtering together; the allow domain is only
+      // probed at baseline setup, on abnormal results, on recovery,
+      // and on manual checks.
       const deadline = Date.now() + HEALTH_CHECK_DEADLINE_MS;
       const quota = opts.quotaProfileId ? { db: opts.db, profileId: opts.quotaProfileId } : undefined;
       const blockObs = await classifyDomainWithDeadline(entry.url, filterCheck.blockDomain, deadline, quota);
-      const allowObs = filterCheck.allowDomain
-        ? await classifyDomainWithDeadline(entry.url, filterCheck.allowDomain, deadline, quota)
+      const allowObs = allowProbeNeeded({
+        hasAllowDomain: Boolean(filterCheck.allowDomain),
+        fullCheck: opts.fullCheck,
+        baselineEstablished: filterCheck.baselineEstablished,
+        previousStatus,
+        blockVerdict: blockObs.verdict
+      })
+        ? await classifyDomainWithDeadline(entry.url, filterCheck.allowDomain!, deadline, quota)
         : null;
-      const transportFailed =
-        (blockObs.verdict === "UNKNOWN" && blockObs.comparison === "unavailable") ||
-        (allowObs?.verdict === "UNKNOWN" && allowObs.comparison === "unavailable");
-      if (blockObs.verdict === "ALLOW") {
+      lastProbed = allowObs ? "both" : "block";
+      const { outcome, reason: probeReason } = evaluateFilterProbe(blockObs, allowObs);
+      reason = probeReason;
+      if (outcome === "filter_failed") {
         status = "filter_failed";
-        reason = "expected_block_allowed";
         failures += 1;
         successes = 0;
-      } else if (transportFailed) {
-        // Unreachable is a connectivity problem, never reported as a
-        // filtering failure.
-        failures += 1;
-        successes = 0;
-        reason = "timeout";
-        if (failures >= HEALTH_TIMEOUT_FAIL_THRESHOLD) status = "unavailable";
-      } else if (blockObs.verdict === "BLOCK" && (!allowObs || allowObs.verdict === "ALLOW")) {
+      } else if (outcome === "healthy") {
         status = "healthy";
-        reason = "ok";
         failures = 0;
         successes += 1;
         lastSuccess = now;
       } else {
+        // Unreachable is a connectivity problem, never reported as a
+        // filtering failure.
         failures += 1;
         successes = 0;
-        reason = "unexpected_health_result";
         if (failures >= HEALTH_TIMEOUT_FAIL_THRESHOLD) status = "unavailable";
       }
     } else {
-      // No manual test domains and no learned verdicts to auto-pick from
-      // yet: this round can only verify connectivity, and says so.
+      // No learned verdicts to auto-pick a test question from yet (and
+      // no manual override): this round can only verify connectivity,
+      // and says so. Once verdicts accumulate it verifies filtering
+      // automatically — the user never has to set anything up.
       const obs = await probeDnsEndpoint(entry.url, "example.com", "A",
         opts.quotaProfileId ? { db: opts.db, profileId: opts.quotaProfileId } : undefined);
       if (obs.ok) {
@@ -243,10 +271,17 @@ export async function runRegistryHealthCheck(opts: {
         ? {
             filter_check_source: filterCheck?.source ?? null,
             filter_check_block_domain: filterCheck?.blockDomain ?? null,
-            filter_check_allow_domain: filterCheck?.allowDomain ?? null
+            filter_check_allow_domain: filterCheck?.allowDomain ?? null,
+            filter_check_last_probed: lastProbed
           }
         : {})
     });
+  }
+  if (!entry.builtin && entry.kind === "nextdns" && entry.enabled && filterCheck
+    && (entry.filter_check_source !== filterCheck.source
+      || entry.filter_check_block_domain !== filterCheck.blockDomain
+      || (entry.filter_check_allow_domain || null) !== filterCheck.allowDomain)) {
+    await syncOwnerProfiles(opts.db, entry.owner_id).catch(() => []);
   }
   return {
     entry_id: entry.id,
@@ -255,6 +290,7 @@ export async function runRegistryHealthCheck(opts: {
     changed: previousStatus !== status,
     filter_check_source: filterCheck?.source ?? null,
     filter_check_block_domain: filterCheck?.blockDomain ?? null,
-    filter_check_allow_domain: filterCheck?.allowDomain ?? null
+    filter_check_allow_domain: filterCheck?.allowDomain ?? null,
+    filter_check_last_probed: lastProbed
   };
 }

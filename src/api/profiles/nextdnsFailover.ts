@@ -137,7 +137,7 @@ export async function handleProfileNextDnsFailoverRequest(
     }
     ctx.waitUntil((async () => {
       await pipeline.clearCache(profileId, false, env);
-      if (healthChecksEnabled(readFailoverSettings(nextSettings))) {
+      if (resolvedEndpoints(nextSettings).length) {
         await runImmediateHealthChecks({ env, profileId, settings: nextSettings });
       }
     })());
@@ -151,7 +151,7 @@ export async function handleProfileNextDnsFailoverRequest(
     } catch {
       body = {};
     }
-    if (!healthChecksEnabled(failover)) {
+    if (!resolvedEndpoints(settings).length) {
       return json({ error: "health_not_configured" }, 400);
     }
     try {
@@ -181,9 +181,7 @@ export async function handleProfileNextDnsFailoverRequest(
       const fp = await fingerprintClassifierConfig(endpoint.url);
       await new DomainDecisionModel(env.DB).deleteLearnedForFingerprint(profileId, fp);
       await pipeline.clearCache(profileId, false, env);
-      if (healthChecksEnabled(failover)) {
-        await runImmediateHealthChecks({ env, profileId, settings, endpointId });
-      }
+      await runImmediateHealthChecks({ env, profileId, settings, endpointId });
       return json({ success: true });
     } catch {
       return json({ error: "authorization_store_unavailable" }, 503);

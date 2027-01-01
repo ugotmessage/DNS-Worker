@@ -140,6 +140,7 @@ const EntryRow: React.FC<{
   );
   const [blockDomain, setBlockDomain] = useState(entry.health_block_domain || "");
   const [allowDomain, setAllowDomain] = useState(entry.health_allow_domain || "");
+  const [manualOverrideOpen, setManualOverrideOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setName(entry.name);
@@ -277,32 +278,59 @@ const EntryRow: React.FC<{
               {reasonKey ? <><br />{t(reasonKey, "")}</> : null}
             </div>
             {isFiltering && (
-              <section className="grid gap-3 md:col-span-2">
-                <div>
-                  <div className="text-sm font-medium">{t("dnsManagement.filterTestDomains", "Filtering test domains")}</div>
+              <section className="grid gap-2 md:col-span-2">
+                <div className="text-sm font-medium">{t("dnsManagement.filterCheckTitle", "Filtering check")}</div>
+                <p className="bp6-text-muted m-0 text-sm">
+                  {t("dnsManagement.filterCheckHelp", "The system picks its own test question from learned verdicts — nothing to set up. Each routine check asks only the blocked domain: a blocked answer proves connectivity and filtering at once. The allowed domain is checked at first setup, when a result is abnormal, and on manual checks.")}
+                </p>
+                {entry.filter_check_block_domain ? (
                   <p className="bp6-text-muted m-0 text-sm">
-                    {t("dnsManagement.filterTestDomainsHelp", "Leave empty to verify automatically with learned-verdict domains; filled-in domains take priority.", { group: entry.account_group })}
+                    {entry.filter_check_source === "manual"
+                      ? t("dnsManagement.filterCheckManualBlockDomain", "Manually specified blocked domain: {{domain}}", { domain: entry.filter_check_block_domain })
+                      : t("dnsManagement.filterCheckAutoBlockDomain", "System-picked blocked domain: {{domain}}", { domain: entry.filter_check_block_domain })}
                   </p>
-                  {entry.filter_check_source && entry.filter_check_block_domain && (
+                ) : (
+                  <p className="bp6-text-muted m-0 text-sm">
+                    {t("dnsManagement.filterCheckNoDomainYet", "No learned verdicts yet to pick a test domain from; filtering will be verified automatically once verdicts accumulate.")}
+                  </p>
+                )}
+                {entry.filter_check_block_domain && entry.filter_check_last_probed && (
+                  <p className="bp6-text-muted m-0 text-sm">
+                    {entry.filter_check_last_probed === "both" && entry.filter_check_allow_domain
+                      ? t("dnsManagement.filterCheckLastProbedBoth", "Last check probed: blocked {{block}} / allowed {{allow}}", {
+                          block: entry.filter_check_block_domain,
+                          allow: entry.filter_check_allow_domain
+                        })
+                      : t("dnsManagement.filterCheckLastProbedBlock", "Last check probed: blocked {{block}} only", {
+                          block: entry.filter_check_block_domain
+                        })}
+                  </p>
+                )}
+                <div>
+                  <Button
+                    small
+                    minimal
+                    icon={manualOverrideOpen ? "chevron-up" : "chevron-down"}
+                    aria-expanded={manualOverrideOpen}
+                    text={t("dnsManagement.filterManualOverride", "Advanced: specify manually (leave empty for automatic)")}
+                    onClick={() => setManualOverrideOpen(!manualOverrideOpen)}
+                  />
+                </div>
+                <Collapse isOpen={manualOverrideOpen}>
+                  <div className="grid gap-3">
                     <p className="bp6-text-muted m-0 text-sm">
-                      {t("dnsManagement.filterCheckUsedDomains", "Last check used: blocked {{block}} / allowed {{allow}} ({{source}})", {
-                        block: entry.filter_check_block_domain,
-                        allow: entry.filter_check_allow_domain || "—",
-                        source: entry.filter_check_source === "auto"
-                          ? t("dnsManagement.filterCheckSourceAuto", "auto (learned-verdict domains)")
-                          : t("dnsManagement.filterCheckSourceManual", "manual test domains")
-                      })}
+                      {t("dnsManagement.filterTestDomainsHelp", "Manual override only: filled-in domains take priority, empty sides are picked automatically. Filling only the allowed domain pairs it with the system-picked blocked domain. Shared by every filtering entry in account group \"{{group}}\". Saving re-checks immediately.", { group: entry.account_group })}
                     </p>
-                  )}
-                </div>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <FormGroup label={t("dnsManagement.filterBlockDomain", "Domain that should be blocked")}>
-                    <InputGroup value={blockDomain} placeholder="ads.example" onChange={(e) => setBlockDomain(e.target.value)} />
-                  </FormGroup>
-                  <FormGroup label={t("dnsManagement.filterAllowDomain", "Domain that should be allowed")}>
-                    <InputGroup value={allowDomain} placeholder="example.com" onChange={(e) => setAllowDomain(e.target.value)} />
-                  </FormGroup>
-                </div>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <FormGroup label={t("dnsManagement.filterBlockDomain", "Domain that should be blocked")}>
+                        <InputGroup value={blockDomain} placeholder="ads.example" onChange={(e) => setBlockDomain(e.target.value)} />
+                      </FormGroup>
+                      <FormGroup label={t("dnsManagement.filterAllowDomain", "Domain that should be allowed")}>
+                        <InputGroup value={allowDomain} placeholder="example.com" onChange={(e) => setAllowDomain(e.target.value)} />
+                      </FormGroup>
+                    </div>
+                  </div>
+                </Collapse>
               </section>
             )}
             <div className="flex flex-wrap items-center gap-2 md:col-span-2">
@@ -576,6 +604,11 @@ export const DnsManagementView: React.FC<DnsManagementViewProps> = ({ toasterRef
               </FormGroup>
               <p className="bp6-text-muted m-0 text-sm">
                 {t("dnsManagement.groupIntervalHelp", "These are only defaults for entries whose check interval is set to the account group default.")}
+              </p>
+              <p className="bp6-text-muted m-0 text-sm">
+                {t("dnsManagement.filterManualOverride", "Advanced: specify manually (leave empty for automatic)")}
+                {" — "}
+                {t("dnsManagement.groupManualDomainsHelp", "The system picks test domains automatically; these fields only override that for this account group.")}
               </p>
               <div className="grid gap-3 md:grid-cols-2">
                 <FormGroup label={t("dnsManagement.filterBlockDomain", "Domain that should be blocked")}>

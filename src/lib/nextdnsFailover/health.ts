@@ -34,11 +34,64 @@ export function sourceUsableForLearning(row: EndpointHealthRow | null, endpoint:
   return healthIsFresh(row, endpoint, health);
 }
 
+export type FilterProbeOutcome = "healthy" | "filter_failed" | "timeout" | "unexpected";
+
+/**
+ * Judge one filtering probe round. The block domain alone proves both
+ * connectivity and that filtering still blocks, so routine rounds probe
+ * only it (half the quota). The allow domain is probed only when the
+ * baseline is first established, when the block result is abnormal, on
+ * recovery, and on manual checks — its job is catching "everything is
+ * blocked" misconfiguration, which the block probe cannot see.
+ */
+export function evaluateFilterProbe(
+  blockObs: { verdict: string; comparison: string },
+  allowObs: { verdict: string; comparison: string } | null
+): { outcome: FilterProbeOutcome; reason: string } {
+  if (blockObs.verdict === "ALLOW") {
+    return { outcome: "filter_failed", reason: "expected_block_allowed" };
+  }
+  if (blockObs.verdict === "BLOCK" && allowObs?.verdict === "BLOCK") {
+    return { outcome: "filter_failed", reason: "expected_allow_blocked" };
+  }
+  const blockDown = blockObs.verdict === "UNKNOWN" && blockObs.comparison === "unavailable";
+  const allowDown = allowObs?.verdict === "UNKNOWN" && allowObs.comparison === "unavailable";
+  if (blockDown && (!allowObs || allowDown)) {
+    // Unreachable is a connectivity problem, never a filtering failure.
+    return { outcome: "timeout", reason: "timeout" };
+  }
+  if (blockObs.verdict === "BLOCK" && (!allowObs || allowObs.verdict === "ALLOW")) {
+    return { outcome: "healthy", reason: "ok" };
+  }
+  if (allowDown && blockObs.verdict === "BLOCK") {
+    return { outcome: "timeout", reason: "timeout" };
+  }
+  return { outcome: "unexpected", reason: "unexpected_health_result" };
+}
+
+/** Whether this round must also probe the allow domain. */
+export function allowProbeNeeded(opts: {
+  hasAllowDomain: boolean;
+  fullCheck?: boolean;
+  baselineEstablished: boolean;
+  previousStatus: string | null | undefined;
+  blockVerdict: string;
+}): boolean {
+  if (!opts.hasAllowDomain) return false;
+  if (opts.fullCheck || !opts.baselineEstablished) return true;
+  if (opts.blockVerdict !== "BLOCK") return true;
+  // Recovery from a non-healthy state re-verifies the allow side once, so
+  // an "everything blocked" state cannot masquerade as recovery.
+  return opts.previousStatus !== "healthy";
+}
+
 export async function runEndpointHealthCheck(opts: {
   db: D1Database;
   profileId: string;
   endpoint: NextDnsEndpointConfig;
   health: NextDnsHealthConfig;
+  /** Manual check: probe the allow domain too, not just the block domain. */
+  fullCheck?: boolean;
 }): Promise<HealthCheckResult> {
   const model = new NextDnsFailoverModel(opts.db);
   const previous = await model.getHealth(opts.profileId, opts.endpoint.id);
@@ -71,40 +124,34 @@ export async function runEndpointHealthCheck(opts: {
   }
 
   const blockObs = await classifyDomainWithDeadline(opts.endpoint.url, opts.health.expected_block_domain, deadline, quota);
-  const allowObs = await classifyDomainWithDeadline(opts.endpoint.url, opts.health.expected_allow_domain, deadline, quota);
+  const allowObs = allowProbeNeeded({
+    hasAllowDomain: Boolean(opts.health.expected_allow_domain),
+    fullCheck: opts.fullCheck,
+    baselineEstablished: Boolean(previous?.last_success_at),
+    previousStatus: previous?.status,
+    blockVerdict: blockObs.verdict
+  })
+    ? await classifyDomainWithDeadline(opts.endpoint.url, opts.health.expected_allow_domain!, deadline, quota)
+    : null;
 
   let status: NextDnsHealthStatus = previous?.status && previous.status !== "unknown" ? previous.status : "unknown";
-  let reason = "ok";
   let failures = previous?.consecutive_failures ?? 0;
   let successes = previous?.consecutive_successes ?? 0;
   let lastSuccess = previous?.last_success_at ?? null;
+  const { outcome, reason } = evaluateFilterProbe(blockObs, allowObs);
 
-  const transportFailed =
-    (blockObs.verdict === "UNKNOWN" && blockObs.comparison === "unavailable") ||
-    (allowObs.verdict === "UNKNOWN" && allowObs.comparison === "unavailable");
-
-  if (blockObs.verdict === "ALLOW") {
+  if (outcome === "filter_failed") {
     status = "filter_failed";
-    reason = "expected_block_allowed";
     failures += 1;
     successes = 0;
-  } else if (transportFailed) {
-    failures += 1;
-    successes = 0;
-    reason = "timeout";
-    if (failures >= HEALTH_TIMEOUT_FAIL_THRESHOLD) {
-      status = "unavailable";
-    }
-  } else if (blockObs.verdict === "BLOCK" && allowObs.verdict === "ALLOW") {
+  } else if (outcome === "healthy") {
     status = "healthy";
-    reason = "ok";
     failures = 0;
     successes += 1;
     lastSuccess = now;
   } else {
     failures += 1;
     successes = 0;
-    reason = "unexpected_health_result";
     if (failures >= HEALTH_TIMEOUT_FAIL_THRESHOLD) {
       status = "unavailable";
     }

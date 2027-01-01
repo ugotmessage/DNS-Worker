@@ -21,7 +21,10 @@ export interface NextDnsEndpointConfig {
 
 export interface NextDnsHealthConfig {
   expected_block_domain: string;
-  expected_allow_domain: string;
+  /** Optional: routine checks probe only the block domain. The allow
+   * domain is probed at baseline setup, on abnormal results, and on
+   * manual checks to catch "everything is blocked" misconfiguration. */
+  expected_allow_domain?: string;
   primary_interval_sec: number;
   backup_interval_sec: number;
 }
@@ -80,7 +83,7 @@ function sanitizeInterval(value: unknown, fallback: number): number | null {
   return n;
 }
 
-function sanitizeHostname(value: unknown): string | null {
+export function sanitizeHealthDomain(value: unknown): string | null {
   const normalized = normalizeDecisionHostname(value);
   if ("error" in normalized) return null;
   return normalized.hostname;
@@ -149,9 +152,10 @@ export function sanitizeHealthConfig(input: unknown, required: boolean): { ok: t
   const block = raw.expected_block_domain;
   const allow = raw.expected_allow_domain;
   if (!block && !allow && !required) return { ok: true };
-  const blockHost = sanitizeHostname(block);
-  const allowHost = sanitizeHostname(allow);
-  if (!blockHost || !allowHost) {
+  const blockHost = sanitizeHealthDomain(block);
+  const allowHost = allow ? sanitizeHealthDomain(allow) : null;
+  // The block domain is the test question; the allow domain is optional.
+  if (!blockHost || (allow && !allowHost)) {
     return { ok: false, error: "invalid_health_domains" };
   }
   if (blockHost === allowHost) {
@@ -166,7 +170,7 @@ export function sanitizeHealthConfig(input: unknown, required: boolean): { ok: t
     ok: true,
     value: {
       expected_block_domain: blockHost,
-      expected_allow_domain: allowHost,
+      ...(allowHost ? { expected_allow_domain: allowHost } : {}),
       primary_interval_sec: primary,
       backup_interval_sec: backup
     }
@@ -240,13 +244,11 @@ export function sanitizeFailoverSettings(input: unknown): { ok: true; value: Nex
   const raw = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
   const endpoints = sanitizeNextDnsEndpoints(raw.endpoints);
   if (!endpoints.ok) return endpoints;
-  const enabledCount = endpoints.value.filter((row) => row.enabled).length;
-  const healthRequired = enabledCount > 1 || Boolean(raw.health);
-  const health = sanitizeHealthConfig(raw.health, enabledCount > 1);
+  // Health test domains are picked by the system from learned verdicts;
+  // a stored health config is only the materialized result (or a manual
+  // override). Multiple endpoints never require manual domains.
+  const health = sanitizeHealthConfig(raw.health, false);
   if (!health.ok) return health;
-  if (healthRequired && enabledCount > 1 && !health.value) {
-    return { ok: false, error: "health_domains_required" };
-  }
   const quota = sanitizeQuotaPolicy(raw.quota);
   if (!quota.ok) return quota;
   if (quota.value.designated_backup_id && !endpoints.value.some((row) => row.id === quota.value.designated_backup_id)) {
@@ -277,7 +279,7 @@ export function readFailoverSettings(settings: ProfileSettings | null | undefine
 }
 
 export function healthChecksEnabled(failover: NextDnsFailoverSettings): boolean {
-  return Boolean(failover.health?.expected_block_domain && failover.health?.expected_allow_domain);
+  return Boolean(failover.health?.expected_block_domain);
 }
 
 export function multiEndpointFailoverEnabled(failover: NextDnsFailoverSettings): boolean {

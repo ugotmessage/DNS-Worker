@@ -110,13 +110,28 @@ export function materializeSettings(
   const firstGroup = teachers.length
     ? groups.find((g) => g.account_group === teachers[0].account_group)
     : undefined;
-  const health = firstGroup?.health_block_domain && firstGroup?.health_allow_domain
-    ? {
-        expected_block_domain: firstGroup.health_block_domain,
-        expected_allow_domain: firstGroup.health_allow_domain,
-        primary_interval_sec: firstGroup.primary_interval_sec,
-        backup_interval_sec: firstGroup.backup_interval_sec
-      }
+  // The system picks its own test question: manual group domains are an
+  // advanced override, otherwise the first filtering entry's pinned
+  // auto-picked block domain (from learned verdicts) enables health
+  // checks and failover switching with no manual setup. The allow side
+  // is optional. Per-entry probing still uses each entry's own domains
+  // (registry health check); this materialized copy carries the enable
+  // flag and intervals for the failover engine.
+  const autoBlockDomain = teachers.find((t) => t.filter_check_block_domain)?.filter_check_block_domain;
+  const autoAllowDomain = teachers.find((t) => t.filter_check_block_domain)?.filter_check_allow_domain;
+  const healthBlockDomain = firstGroup?.health_block_domain || autoBlockDomain || null;
+  const healthAllowDomain = firstGroup?.health_allow_domain || autoAllowDomain || null;
+  const health = teachers.length
+    ? (healthBlockDomain
+      ? {
+          expected_block_domain: healthBlockDomain,
+          ...(healthAllowDomain && healthAllowDomain !== healthBlockDomain
+            ? { expected_allow_domain: healthAllowDomain }
+            : {}),
+          primary_interval_sec: firstGroup?.primary_interval_sec || 900,
+          backup_interval_sec: firstGroup?.backup_interval_sec || 3600
+        }
+      : undefined)
     : previous.health;
   const quota = firstGroup
     ? {
