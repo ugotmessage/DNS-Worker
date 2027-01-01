@@ -243,7 +243,7 @@ export async function referencesForEntry(
   return out;
 }
 
-async function ensureEntry(
+export async function ensureRegistryEntry(
   db: D1Database,
   ownerId: string,
   rawUrl: string,
@@ -323,7 +323,7 @@ export async function migrateOwnerToRegistry(
     const disabledTeacherIds: string[] = [];
     const legacyIdToEntryId = new Map<string, string>();
     for (const endpoint of [...(dd.endpoints || [])].sort((a, b) => a.order - b.order)) {
-      const entry = await ensureEntry(db, ownerId, endpoint.url, endpoint.name, endpoint.account_group, now, env);
+      const entry = await ensureRegistryEntry(db, ownerId, endpoint.url, endpoint.name, endpoint.account_group, now, env);
       if (!entry || entry.kind !== "nextdns") continue;
       legacyIdToEntryId.set(endpoint.id, entry.id);
       if (!teacherIds.includes(entry.id)) teacherIds.push(entry.id);
@@ -332,14 +332,14 @@ export async function migrateOwnerToRegistry(
       }
     }
     if (!teacherIds.length && dd.classifier_url) {
-      const entry = await ensureEntry(db, ownerId, dd.classifier_url, undefined, "default", now, env);
+      const entry = await ensureRegistryEntry(db, ownerId, dd.classifier_url, undefined, "default", now, env);
       if (entry && entry.kind === "nextdns") teacherIds.push(entry.id);
     }
 
     let upstreamId: string | undefined;
     const upstreamUrl = settings.upstream?.[0];
     if (upstreamUrl) {
-      const entry = await ensureEntry(db, ownerId, upstreamUrl, undefined, "default", now, env);
+      const entry = await ensureRegistryEntry(db, ownerId, upstreamUrl, undefined, "default", now, env);
       if (entry) upstreamId = entry.id;
     }
 
@@ -396,4 +396,62 @@ export async function migrateOwnerToRegistry(
 
   const entries = await model.listByOwner(ownerId);
   return { profiles: profiles.length, entries: entries.length };
+}
+
+/** Validate refs against the profile owner and materialize legacy fields. */
+export async function materializeFromRefs(
+  db: D1Database,
+  ownerId: string,
+  settings: ProfileSettings,
+  refs: DnsRefs,
+  env?: RegistryEnv
+): Promise<{ ok: true; settings: ProfileSettings } | { ok: false; error: string }> {
+  const validated = await validateDnsRefs(db, ownerId, refs, env);
+  if (!validated.ok) return validated;
+  const model = new DnsRegistryModel(db);
+  const groups = await model.listGroups(ownerId);
+  const telegramRow = await model.getTelegram(ownerId);
+  const telegram = telegramRow ? { enabled: telegramRow.enabled, chat_id: telegramRow.chat_id } : null;
+  return { ok: true, settings: materializeSettings(settings, refs, validated.entries, groups, telegram) };
+}
+
+/**
+ * After a legacy endpoint edit (old failover/domain-decision APIs), rebuild
+ * teacher references from the legacy fields while preserving the profile's
+ * allow-resolver and upstream references.
+ */
+export async function rebuildRefsFromLegacy(db: D1Database, profile: Profile, env?: RegistryEnv): Promise<void> {
+  const fresh = await new ProfileModel(db).getById(profile.id);
+  if (!fresh) return;
+  let settings: ProfileSettings;
+  try {
+    settings = JSON.parse(fresh.settings) as ProfileSettings;
+  } catch {
+    return;
+  }
+  const oldRefs = readDnsRefs(settings);
+  const stripped: ProfileSettings = { ...settings };
+  delete stripped.dns_refs;
+  delete stripped.allow_resolvers;
+  await new ProfileModel(db).updateSettings(profile.id, stripped);
+  await migrateOwnerToRegistry(db, profile.owner_id, env);
+  if (oldRefs && (oldRefs.allow_resolver_ids.length || oldRefs.upstream_id)) {
+    const after = await new ProfileModel(db).getById(profile.id);
+    if (!after) return;
+    let afterSettings: ProfileSettings;
+    try {
+      afterSettings = JSON.parse(after.settings) as ProfileSettings;
+    } catch {
+      return;
+    }
+    const refs = readDnsRefs(afterSettings);
+    if (refs) {
+      if (oldRefs.allow_resolver_ids.length) refs.allow_resolver_ids = oldRefs.allow_resolver_ids;
+      if (oldRefs.upstream_id) refs.upstream_id = oldRefs.upstream_id;
+      const materialized = await materializeFromRefs(db, profile.owner_id, afterSettings, refs, env);
+      if (materialized.ok) {
+        await new ProfileModel(db).updateSettings(profile.id, materialized.settings);
+      }
+    }
+  }
 }

@@ -21,6 +21,8 @@ import { getRequestHttpVersion, resolveDohProtocol } from "../../lib/httpVersion
 import { DomainDecisionModel } from "../../models/domainDecision";
 import { invalidateLearnedForSettings, sanitizePersistedDomainDecisions } from "../../lib/nextdnsFailover/persist";
 import { configuredClassifierUrls } from "../../lib/nextdnsFailover/settings";
+import { normalizeDnsUrl, readDnsRefs } from "../../lib/dnsRegistry/core";
+import { ensureRegistryEntry, materializeFromRefs } from "../../lib/dnsRegistry/sync";
 
 /**
  * Handle requests to /api/profiles (without specific profile ID)
@@ -322,6 +324,56 @@ export async function handleProfilesCoreRequest(
           duration_seconds: durationSec,
           expires_at: wasActiveSameDuration ? Number(oldPause!.expires_at) : nowSec + durationSec
         };
+      }
+    }
+
+    // DNS registry references are the source of truth for DNS choice.
+    // Materialize legacy URL fields from them; legacy-only edits (old
+    // clients changing upstream/endpoints directly) are folded back into
+    // references so nothing silently drifts.
+    {
+      let oldSettingsFull: ProfileSettings | null = null;
+      try { oldSettingsFull = JSON.parse(oldProfile?.settings || "{}") as ProfileSettings; } catch {}
+      const incomingRefs = readDnsRefs(newSettings);
+      const oldRefs = oldSettingsFull ? readDnsRefs(oldSettingsFull) : null;
+      const refs = incomingRefs || oldRefs;
+      if (refs) {
+        if (!incomingRefs && oldSettingsFull) {
+          const oldUpstream = normalizeDnsUrl(oldSettingsFull.upstream?.[0] || "");
+          const newUpstream = normalizeDnsUrl(newSettings.upstream?.[0] || "");
+          if (newUpstream && newUpstream !== oldUpstream) {
+            const entry = await ensureRegistryEntry(env.DB, profile.owner_id, newUpstream, undefined, "default", Math.floor(Date.now() / 1000), env);
+            if (entry) refs.upstream_id = entry.id;
+          }
+          const oldEndpoints = JSON.stringify(oldSettingsFull.domain_decisions?.endpoints || []);
+          const newEndpoints = JSON.stringify(newSettings.domain_decisions?.endpoints || []);
+          const oldClassifier = oldSettingsFull.domain_decisions?.classifier_url || "";
+          const newClassifier = newSettings.domain_decisions?.classifier_url || "";
+          if (oldEndpoints !== newEndpoints || oldClassifier !== newClassifier) {
+            const teacherIds: string[] = [];
+            const disabledIds: string[] = [];
+            for (const endpoint of [...(newSettings.domain_decisions?.endpoints || [])].sort((a, b) => a.order - b.order)) {
+              const entry = await ensureRegistryEntry(env.DB, profile.owner_id, endpoint.url, endpoint.name, endpoint.account_group, Math.floor(Date.now() / 1000), env);
+              if (!entry || entry.kind !== "nextdns") continue;
+              if (!teacherIds.includes(entry.id)) teacherIds.push(entry.id);
+              if (endpoint.enabled === false) disabledIds.push(entry.id);
+            }
+            if (!teacherIds.length && newClassifier) {
+              const entry = await ensureRegistryEntry(env.DB, profile.owner_id, newClassifier, undefined, "default", Math.floor(Date.now() / 1000), env);
+              if (entry && entry.kind === "nextdns") teacherIds.push(entry.id);
+            }
+            refs.teacher_ids = teacherIds;
+            refs.disabled_teacher_ids = disabledIds;
+          }
+        }
+        const materialized = await materializeFromRefs(env.DB, profile.owner_id, newSettings, refs, env);
+        if (!materialized.ok) {
+          return new Response(JSON.stringify({ error: materialized.error }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        Object.assign(newSettings, materialized.settings);
       }
     }
 

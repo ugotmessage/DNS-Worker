@@ -1,5 +1,6 @@
 import { Env, User, ExecutionContext, Profile, ProfileSettings } from "../../types";
 import { ProfileModel } from "../../models/profile";
+import { rebuildRefsFromLegacy } from "../../lib/dnsRegistry/sync";
 import { DomainDecisionModel } from "../../models/domainDecision";
 import { NextDnsFailoverModel } from "../../models/nextdnsFailover";
 import { pipeline } from "../../pipeline";
@@ -124,6 +125,7 @@ export async function handleProfileNextDnsFailoverRequest(
     const nextSettings: ProfileSettings = { ...settings, domain_decisions: sanitized.value };
     try {
       await new ProfileModel(env.DB).updateSettings(profileId, nextSettings);
+      await rebuildRefsFromLegacy(env.DB, profile, env).catch(() => {});
       await invalidateLearnedForSettings(new DomainDecisionModel(env.DB), profileId, nextSettings);
       if (typeof body.telegram_bot_token === "string") {
         const token = body.telegram_bot_token.trim();

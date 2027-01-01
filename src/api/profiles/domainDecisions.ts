@@ -1,5 +1,6 @@
 import { Env, User, ExecutionContext, Profile, ProfileSettings, Rule } from "../../types";
 import { ProfileModel } from "../../models/profile";
+import { rebuildRefsFromLegacy } from "../../lib/dnsRegistry/sync";
 import { RuleModel } from "../../models/rule";
 import { DomainDecisionModel } from "../../models/domainDecision";
 import { pipeline } from "../../pipeline";
@@ -91,6 +92,7 @@ export async function handleProfileDomainDecisionsRequest(
     };
     try {
       await new ProfileModel(env.DB).updateSettings(profileId, nextSettings);
+      await rebuildRefsFromLegacy(env.DB, profile, env).catch(() => {});
       await invalidateLearnedForSettings(model, profileId, nextSettings);
     } catch {
       return json({ error: "authorization_store_unavailable" }, 503);

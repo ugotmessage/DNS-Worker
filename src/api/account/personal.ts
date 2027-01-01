@@ -4,6 +4,7 @@ import { handleSecurityRequest } from "./security";
 import { handleSessionsRequest } from "./sessions";
 import { handleAccountE2eeRequest } from "./e2ee";
 import { handleUserListsRequest } from "./user_lists";
+import { handleDnsRegistryRequest } from "./dns_registry";
 
 /**
  * Handle personal account requests to /api/account/... by delegating to specialized handlers.
@@ -20,6 +21,11 @@ export async function handlePersonalAccountRequest(
   // Delegate basic account info and lifecycle actions
   if (action === 'me' || action === 'delete' || action === 'logs') {
     return handleMeRequest(request, env, user, pathParts, ctx);
+  }
+
+  // Delegate account-level DNS registry
+  if (action === 'dns-registry') {
+    return handleDnsRegistryRequest(request, env, user, pathParts, ctx);
   }
 
   // Delegate user-level filter lists
