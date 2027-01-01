@@ -150,6 +150,7 @@ async function testGrandfatherAuthLogsAndTtl(): Promise<void> {
 
 
     await db.exec(migrationSql);
+    await applyMigrationFiles(db, migrationsDir, files.filter((file) => file > MIGRATION_FILE));
     const snap = await db.prepare("SELECT access_point_id, token, profile_id, owner_id FROM legacy_bound_ap_tokens ORDER BY access_point_id").all<any>();
     const snapIds = (snap.results || []).map((row) => row.access_point_id).sort();
     assert.deepEqual(snapIds, ["legacyap5", "legacyapbound"]);
