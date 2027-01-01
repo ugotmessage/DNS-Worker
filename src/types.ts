@@ -242,6 +242,20 @@ export interface PauseFilteringSettings {
 
 export interface ProfileSettings {
   upstream: string[];
+  /**
+   * Account-level DNS registry references (source of truth for DNS choice).
+   * Legacy URL fields (upstream, domain_decisions.endpoints/classifier_url,
+   * allow_resolvers) are materialized from these references for the
+   * pipeline and for rollback.
+   */
+  dns_refs?: {
+    teacher_ids: string[];
+    disabled_teacher_ids?: string[];
+    allow_resolver_ids: string[];
+    upstream_id?: string;
+  };
+  /** Materialized allow-resolver URLs (primary first, then backups). */
+  allow_resolvers?: string[];
   ecs: {
     enabled: boolean;
     use_client_ip: boolean;
