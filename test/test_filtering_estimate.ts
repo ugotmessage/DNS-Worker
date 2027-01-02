@@ -98,6 +98,10 @@ async function runTests() {
   for (let i = 0; i < 50; i++) insertLog.run(now - 3600 + i, "BLOCK", "External List: ads.test", "local");
   for (let i = 0; i < 20; i++) insertLog.run(now - 3600 + i, "PASS", "Domain Decision Allow: Learned", "local");
   for (let i = 0; i < 10; i++) insertLog.run(now - 3600 + i, "PASS", "Upstream Resolved", null);
+  // Park pattern: legacy rows handled locally but with the ambiguous old
+  // "Domain Decision" reason (classifies dns_filtering). They must land in
+  // legacy, never in the local split, or the split contradicts the ratio.
+  for (let i = 0; i < 30; i++) insertLog.run(now - 3600 + i, "BLOCK", "Domain Decision", "local");
   const insertVisit = sqlite.prepare(
     "INSERT INTO nextdns_upstream_visits (profile_id, timestamp, id, upstream_url) VALUES ('p1', ?, ?, 'https://dns.nextdns.io/abc123')"
   );
@@ -106,19 +110,30 @@ async function runTests() {
   for (let i = 0; i < 7_000; i++) insertVisit.run(now - 6 * DAY + i * 60, 10_000 + i);
 
   const estimate = await readFilteringEstimate(db, "p1", now - 86400, now, undefined, null, now);
-  assert.equal(estimate.ratio.total, 100);
+  assert.equal(estimate.ratio.total, 130);
   assert.equal(estimate.ratio.asked, 20);
-  assert.equal(estimate.ratio.askedPct, 20);
-  assert.equal(estimate.ratio.unknown, 10);
+  assert.ok(Math.abs(estimate.ratio.askedPct - (20 / 130) * 100) < 1e-9);
+  assert.equal(estimate.ratio.legacy, 40);
+  assert.equal(estimate.ratio.unknown, 40);
   const local = new Map(estimate.ratio.localByCategory.map((r) => [r.category, r.count]));
   assert.equal(local.get("external_list"), 50);
   assert.equal(local.get("learned"), 20);
+  assert.equal(local.has("dns_filtering"), false);
+  // Numbers must add up: asked + local split + legacy === total.
+  const localSum = estimate.ratio.localByCategory.reduce((acc, r) => acc + r.count, 0);
+  assert.equal(estimate.ratio.asked + localSum + estimate.ratio.legacy, estimate.ratio.total);
   assert.equal(estimate.usage.used, 15_000);
   assert.equal(estimate.usage.limit, 300_000);
   assert.equal(estimate.usage.limitSource, "free_limit");
   assert.equal(estimate.usage.urlCount, 1);
   assert.ok(estimate.usage.sampleDays >= 6 && estimate.usage.sampleDays <= 7);
   assert.equal(estimate.usage.risk, "within");
+  // Per-URL projection joins the visits table by URL.
+  assert.equal(estimate.usage.perUrl.length, 1);
+  assert.equal(estimate.usage.perUrl[0].upstream_url, "https://dns.nextdns.io/abc123");
+  assert.equal(estimate.usage.perUrl[0].used, 15_000);
+  assert.equal(estimate.usage.perUrl[0].limit, 300_000);
+  assert.ok(estimate.usage.perUrl[0].projected > 15_000);
 
   // Configured budget wins over the free limit.
   const budgeted = await readFilteringEstimate(db, "p1", now - 86400, now, undefined, 20_000, now);

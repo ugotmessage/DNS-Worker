@@ -195,6 +195,7 @@ export function buildDemoAnalyticsPayload(
       asked,
       askedPct: totalQueries > 0 ? (asked / totalQueries) * 100 : 0,
       unknown: 0,
+      legacy: 0,
       localByCategory: [
         { category: "external_list", count: Math.round(localTotal * 0.45) },
         { category: "learned", count: Math.round(localTotal * 0.3) },
@@ -215,6 +216,7 @@ export function buildDemoAnalyticsPayload(
       month: taipeiMonthKey(),
       limitSource: "free_limit",
       urlCount: 1,
+      perUrl: [],
     },
   };
   return { summary, trend, top_allowed, top_blocked, block_sources, filtering_estimate, clients, destinations };

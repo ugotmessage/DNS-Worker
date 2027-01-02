@@ -52,6 +52,7 @@ export interface FilteringEstimateView {
     asked: number;
     askedPct: number;
     unknown: number;
+    legacy: number;
     localByCategory: { category: string; count: number }[];
   };
   usage: {
@@ -68,6 +69,17 @@ export interface FilteringEstimateView {
     month: string;
     limitSource: "budget" | "free_limit";
     urlCount: number;
+    perUrl: {
+      upstream_url: string;
+      used: number;
+      limit: number;
+      monthAvgDaily: number;
+      last7AvgDaily: number;
+      sampleDays: number;
+      projected: number;
+      risk: "within" | "near" | "over" | "unknown";
+      exhaustAt: number | null;
+    }[];
   };
 }
 

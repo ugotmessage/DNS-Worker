@@ -101,7 +101,16 @@ export interface FilteringEstimate {
     askedPct: number;
     /** Rows whose handling source was never recorded (legacy logs). */
     unknown: number;
-    /** Locally handled rows split by source category. */
+    /**
+     * Legacy rows that cannot be split after the fact: handling never
+     * recorded, or handled locally but with an ambiguous old reason
+     * ("Domain Decision" predates the learned/live path marker, so it
+     * classifies as dns_filtering while decision_source says local).
+     * Kept out of localByCategory so the split never contradicts the
+     * asked ratio: asked + local + legacy === total.
+     */
+    legacy: number;
+    /** Locally handled rows split by source category (truly local only). */
     localByCategory: Array<{ category: string; count: number }>;
   };
   usage: MonthProjection & {
@@ -110,6 +119,8 @@ export interface FilteringEstimate {
     limitSource: "budget" | "free_limit";
     /** Distinct filtering URLs seen this month (each has its own free quota). */
     urlCount: number;
+    /** Per-URL month projection, joined to the URL visits table by URL. */
+    perUrl: Array<{ upstream_url: string } & MonthProjection>;
   };
 }
 
@@ -131,8 +142,15 @@ export async function readFilteringEstimate(
     asked: 0,
     askedPct: 0,
     unknown: 0,
+    legacy: 0,
     localByCategory: [],
   };
+  // Categories that are unambiguously handled on this side. dns_filtering
+  // and other under decision_source=local are legacy ambiguity, not local.
+  const LOCAL_CATEGORIES = new Set([
+    "external_list", "custom_rule", "learned", "manual",
+    "default_policy", "paused", "cache",
+  ]);
   try {
     const params: (string | number)[] = [profileId, since, until];
     let apClause = "";
@@ -153,10 +171,11 @@ export async function readFilteringEstimate(
       const n = Number(row.n) || 0;
       ratio.total += n;
       if (row.handling === "nextdns") ratio.asked += n;
-      else if (row.handling === "local") {
+      else if (row.handling === "local" && LOCAL_CATEGORIES.has(row.category)) {
         localMap.set(row.category, (localMap.get(row.category) || 0) + n);
-      } else ratio.unknown += n;
+      } else ratio.legacy += n;
     }
+    ratio.unknown = ratio.legacy;
     ratio.localByCategory = Array.from(localMap.entries())
       .map(([category, count]) => ({ category, count }))
       .sort((a, b) => b.count - a.count);
@@ -170,6 +189,7 @@ export async function readFilteringEstimate(
   let last7Count = 0;
   let sampleDays = 0;
   let urlCount = 0;
+  const perUrlVisits = new Map<string, { used: number; last7: number; firstTs: number | null }>();
   try {
     const monthRow = await db.prepare(`
       SELECT COUNT(*) AS n, COUNT(DISTINCT upstream_url) AS urls
@@ -196,6 +216,25 @@ export async function readFilteringEstimate(
       sampleDays = Math.max(0, Math.min(7, (nowSec - sampleStart) / 86400));
       if (last7Count > 0 && sampleDays < 1 / 24) sampleDays = 1 / 24;
     }
+
+    const perUrlRows = await db.prepare(`
+      SELECT upstream_url AS url,
+             SUM(CASE WHEN timestamp >= ? THEN 1 ELSE 0 END) AS month_n,
+             SUM(CASE WHEN timestamp >= ? THEN 1 ELSE 0 END) AS last7_n,
+             MIN(CASE WHEN timestamp >= ? THEN timestamp END) AS first_ts
+      FROM nextdns_upstream_visits
+      WHERE profile_id = ? AND timestamp >= ? AND timestamp <= ?
+      GROUP BY upstream_url
+    `).bind(bounds.start, last7Start, last7Start, profileId, Math.min(bounds.start, last7Start), nowSec)
+      .all<{ url: string; month_n: number; last7_n: number; first_ts: number | null }>();
+    for (const row of perUrlRows.results || []) {
+      if (!row.url) continue;
+      perUrlVisits.set(row.url, {
+        used: Number(row.month_n) || 0,
+        last7: Number(row.last7_n) || 0,
+        firstTs: row.first_ts ?? null,
+      });
+    }
   } catch {
     // Visits table may not exist on very old DBs; usage stays zeroed.
   }
@@ -214,6 +253,29 @@ export async function readFilteringEstimate(
     nowSec,
   });
 
+  const perUrl = Array.from(perUrlVisits.entries()).map(([url, v]) => {
+    let urlSampleDays = 0;
+    if (v.firstTs) {
+      const sampleStart = Math.max(nowSec - 7 * 86400, Math.min(v.firstTs, bounds.start));
+      urlSampleDays = Math.max(0, Math.min(7, (nowSec - sampleStart) / 86400));
+      if (v.last7 > 0 && urlSampleDays < 1 / 24) urlSampleDays = 1 / 24;
+    }
+    return {
+      upstream_url: url,
+      ...projectMonthUsage({
+        used: v.used,
+        // Each URL carries its own free quota; a configured budget is a
+        // total across URLs and stays on the aggregate row.
+        limit: NEXTDNS_MONTHLY_QUERY_LIMIT,
+        last7Count: v.last7,
+        sampleDays: urlSampleDays,
+        monthStartSec: bounds.start,
+        monthEndSec: bounds.end,
+        nowSec,
+      }),
+    };
+  }).sort((a, b) => b.used - a.used);
+
   return {
     ratio,
     usage: {
@@ -221,6 +283,7 @@ export async function readFilteringEstimate(
       month: taipeiMonthKey(new Date(nowSec * 1000)),
       limitSource: hasBudget ? "budget" : "free_limit",
       urlCount,
+      perUrl,
     },
   };
 }

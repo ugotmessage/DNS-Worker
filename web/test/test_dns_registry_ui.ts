@@ -363,3 +363,32 @@ const refsPanel = read("../src/views/SettingsView/components/DnsRefsPanel.tsx");
 assert.ok(refsPanel.includes("autoFailoverReady"), "failover warning keyed on auto test domain");
 assert.ok(!refsPanel.includes("healthDomainsMissing"), "no manual-setup warning in refs panel");
 console.log("PASS system-picked test question copy");
+
+// --- Simplified stats presentation (Park 2027-01-02): no big estimate
+// card or long on-screen explanations; percentage is a top metric card,
+// projection lives in the per-URL visits table, detail in tooltips. ---
+const analyticsView = read("../src/views/AnalyticsView/index.tsx");
+const metricCards = read("../src/views/AnalyticsView/components/AnalyticsMetricCards.tsx");
+const infoTip = read("../src/views/AnalyticsView/components/InfoTip.tsx");
+for (const banned of ["estimateTitle", "estimateNote", "usageUsed", "unknownHandling"]) {
+  assert.ok(!analyticsView.includes(banned), `big estimate card copy removed: ${banned}`);
+  for (const { name, data } of locales) {
+    assert.equal(lookup(data, `analytics.${banned}`), undefined, `${name} drops analytics.${banned}`);
+  }
+}
+assert.ok(metricCards.includes("askedRatio"), "asked percentage is a top metric card");
+assert.ok(metricCards.includes("InfoTip"), "metric card detail lives in tooltip");
+assert.ok(metricCards.includes("legacySplit"), "legacy rows labelled separately in tooltip");
+assert.ok(analyticsView.includes("usage.perUrl"), "per-URL projection joins visits table");
+assert.ok(analyticsView.includes("usageTotal"), "visits table has a total row");
+assert.ok(analyticsView.includes("ProjectedCell"), "projected column rendered per URL");
+assert.ok(!analyticsView.includes("nextdnsQuotaLearning"), "long quota note off screen");
+for (const handler of ["onMouseEnter", "onClick", "onFocus"]) {
+  assert.ok(infoTip.includes(handler), `tooltip opens via ${handler}`);
+}
+for (const key of ["analytics.askedTip", "analytics.legacySplit", "analytics.projectedTip", "analytics.usageTotal"]) {
+  for (const { name, data } of locales) {
+    assert.ok(lookup(data, key), `${name} has ${key}`);
+  }
+}
+console.log("PASS simplified stats presentation");

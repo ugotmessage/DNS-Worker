@@ -19,6 +19,7 @@ import { useIsMobile } from "../../hooks/useIsMobile";
 import { useAnalyticsData } from "./hooks/useAnalyticsData";
 import { AnalyticsRangeSelector } from "./components/AnalyticsRangeSelector";
 import { AnalyticsMetricCards } from "./components/AnalyticsMetricCards";
+import { InfoTip } from "./components/InfoTip";
 import { ClientActivitySection } from "./components/ClientActivitySection";
 import { E2eeUnlockBanner } from "../LogsView/components/E2eeUnlockBanner";
 import { UnlockWithRecoveryDialog } from "../LogsView/components/UnlockWithRecoveryDialog";
@@ -77,6 +78,61 @@ function DecisionSide({
         )}
       </dl>
     </div>
+  );
+}
+
+
+type UsageProjection = {
+  used: number;
+  limit: number;
+  monthAvgDaily: number;
+  last7AvgDaily: number;
+  sampleDays: number;
+  projected: number;
+  risk: "within" | "near" | "over" | "unknown";
+  exhaustAt: number | null;
+};
+
+/** Projected month-end number; averages/sample/risk detail lives in the tip. */
+function ProjectedCell({ usage, limitNote }: { usage: UsageProjection; limitNote?: string }) {
+  const { t } = useTranslation();
+  const color = usage.risk === "over"
+    ? "text-red-500"
+    : usage.risk === "near"
+      ? "text-amber-500"
+      : "dark:text-white";
+  return (
+    <InfoTip
+      content={
+        <span className="block space-y-1">
+          <span className="flex justify-between gap-3">
+            <span>{t("analytics.usageLimit")}{limitNote ? `（${limitNote}）` : ""}</span>
+            <span className="tabular-nums">{usage.limit.toLocaleString()}</span>
+          </span>
+          <span className="flex justify-between gap-3">
+            <span>{t("analytics.monthAvg")}</span>
+            <span className="tabular-nums">{Math.round(usage.monthAvgDaily).toLocaleString()}</span>
+          </span>
+          <span className="flex justify-between gap-3">
+            <span>{t("analytics.last7Avg")}（{t("analytics.sampleDays", { days: usage.sampleDays.toFixed(1) })}）</span>
+            <span className="tabular-nums">{Math.round(usage.last7AvgDaily).toLocaleString()}</span>
+          </span>
+          <span className="block font-semibold">
+            {t(`analytics.risk${usage.risk === "within" ? "Within" : usage.risk === "near" ? "Near" : usage.risk === "over" ? "Over" : "Unknown"}`)}
+            {usage.exhaustAt && (
+              <> · {t("analytics.exhaustAt", { date: new Date(usage.exhaustAt * 1000).toLocaleDateString() })}</>
+            )}
+          </span>
+          <span className="block">{t("analytics.projectedTip")}</span>
+        </span>
+      }
+    >
+      <span className={`font-semibold tabular-nums ${color}`}>
+        {Math.round(usage.projected).toLocaleString()}
+        {usage.risk === "over" && <> · {t("analytics.riskOverShort")}</>}
+        {usage.risk === "near" && <> · {t("analytics.riskNearShort")}</>}
+      </span>
+    </InfoTip>
   );
 }
 
@@ -198,83 +254,6 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ profileId, toaster
       {/* Metrics */}
       <AnalyticsMetricCards data={data} />
 
-      {data?.filtering_estimate && (
-        <Card elevation={Elevation.ONE} className="dark:bg-gray-900 dark:border-gray-800">
-          <H5 className="mb-2 font-bold">{t("analytics.estimateTitle")}</H5>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <div className="text-sm text-gray-500 dark:text-gray-400">{t("analytics.askedRatio")}</div>
-              <div className="text-4xl font-bold dark:text-white">
-                {data.filtering_estimate.ratio.askedPct.toFixed(1)}%
-              </div>
-              <div className="text-sm text-gray-500 dark:text-gray-400">
-                {t("analytics.askedOf", {
-                  asked: data.filtering_estimate.ratio.asked.toLocaleString(),
-                  total: data.filtering_estimate.ratio.total.toLocaleString(),
-                })}
-              </div>
-              <div className="mt-3 text-sm font-semibold dark:text-white">{t("analytics.localSplit")}</div>
-              <div className="mt-1 space-y-1 text-sm">
-                {data.filtering_estimate.ratio.localByCategory.map((row) => (
-                  <div key={row.category} className="flex justify-between gap-3">
-                    <span className="text-gray-600 dark:text-gray-300">{t(`logs.category.${row.category}`)}</span>
-                    <span className="tabular-nums dark:text-white">
-                      {row.count.toLocaleString()} · {data.filtering_estimate!.ratio.total > 0
-                        ? ((row.count / data.filtering_estimate!.ratio.total) * 100).toFixed(1)
-                        : "0.0"}%
-                    </span>
-                  </div>
-                ))}
-                {data.filtering_estimate.ratio.unknown > 0 && (
-                  <div className="text-gray-500 dark:text-gray-400">
-                    {t("analytics.unknownHandling", { count: data.filtering_estimate.ratio.unknown.toLocaleString() })}
-                  </div>
-                )}
-              </div>
-            </div>
-            <div>
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-sm text-gray-500 dark:text-gray-400">{t("analytics.usageUsed")}</span>
-                <span className="text-2xl font-bold dark:text-white">{data.filtering_estimate.usage.used.toLocaleString()}</span>
-              </div>
-              <div className="flex items-baseline justify-between gap-3 mt-1">
-                <span className="text-sm text-gray-500 dark:text-gray-400">{t("analytics.usageProjected")}</span>
-                <span className={`text-2xl font-bold ${data.filtering_estimate.usage.risk === "over" ? "text-red-500" : data.filtering_estimate.usage.risk === "near" ? "text-amber-500" : "dark:text-white"}`}>
-                  {Math.round(data.filtering_estimate.usage.projected).toLocaleString()}
-                </span>
-              </div>
-              <div className="flex items-baseline justify-between gap-3 mt-1 text-sm">
-                <span className="text-gray-500 dark:text-gray-400">
-                  {t("analytics.usageLimit")}（{data.filtering_estimate.usage.limitSource === "budget"
-                    ? t("analytics.limitBudget")
-                    : t("analytics.limitFree", { count: Math.max(1, data.filtering_estimate.usage.urlCount) })}）
-                </span>
-                <span className="tabular-nums dark:text-white">{data.filtering_estimate.usage.limit.toLocaleString()}</span>
-              </div>
-              <div className="mt-3 space-y-1 text-sm">
-                <div className="flex justify-between gap-3">
-                  <span className="text-gray-600 dark:text-gray-300">{t("analytics.monthAvg")}</span>
-                  <span className="tabular-nums dark:text-white">{Math.round(data.filtering_estimate.usage.monthAvgDaily).toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-gray-600 dark:text-gray-300">
-                    {t("analytics.last7Avg")}（{t("analytics.sampleDays", { days: data.filtering_estimate.usage.sampleDays.toFixed(1) })}）
-                  </span>
-                  <span className="tabular-nums dark:text-white">{Math.round(data.filtering_estimate.usage.last7AvgDaily).toLocaleString()}</span>
-                </div>
-              </div>
-              <p className={`mt-3 text-sm font-semibold ${data.filtering_estimate.usage.risk === "over" ? "text-red-500" : data.filtering_estimate.usage.risk === "near" ? "text-amber-500" : "text-green-600 dark:text-green-400"}`}>
-                {t(`analytics.risk${data.filtering_estimate.usage.risk === "within" ? "Within" : data.filtering_estimate.usage.risk === "near" ? "Near" : data.filtering_estimate.usage.risk === "over" ? "Over" : "Unknown"}`)}
-                {data.filtering_estimate.usage.exhaustAt && (
-                  <> · {t("analytics.exhaustAt", { date: new Date(data.filtering_estimate.usage.exhaustAt * 1000).toLocaleDateString() })}</>
-                )}
-              </p>
-            </div>
-          </div>
-          <p className="mt-4 text-sm text-gray-500 dark:text-gray-400">{t("analytics.estimateNote")}</p>
-        </Card>
-      )}
-
       {data?.decision_breakdown && (
         <Card elevation={Elevation.ONE} className="dark:bg-gray-900 dark:border-gray-800">
           <H5 className="mb-2 font-bold">{t("analytics.decisionSplit")}</H5>
@@ -313,8 +292,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ profileId, toaster
 
       {data?.block_sources && (
         <Card elevation={Elevation.ONE} className="dark:bg-gray-900 dark:border-gray-800">
-          <H5 className="mb-2 font-bold">{t("analytics.blockSources")}</H5>
-          <p className="text-sm text-gray-600 dark:text-gray-300">{t("analytics.blockSourcesNote")}</p>
+          <H5 className="mb-2 font-bold">
+            <InfoTip content={t("analytics.blockSourcesNote")}>{t("analytics.blockSources")}</InfoTip>
+          </H5>
           {data.block_sources.length === 0 ? (
             <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">{t("analytics.blockSourcesEmpty")}</p>
           ) : (
@@ -341,17 +321,24 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ profileId, toaster
 
       {(data?.nextdns_urls?.urls?.length || data?.nextdns_quota?.tracked) && (
         <Card elevation={Elevation.ONE} className="dark:bg-gray-900 dark:border-gray-800">
-          <H5 className="mb-2 font-bold">{t("analytics.nextdnsUrlVisits")}</H5>
-          <p className="text-sm text-gray-600 dark:text-gray-300">{t("analytics.nextdnsUrlVisitsNote")}</p>
-          {data.nextdns_urls?.recorded_since ? (
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {t("analytics.nextdnsUrlVisitsSince", {
-                time: new Date(data.nextdns_urls.recorded_since * 1000).toLocaleString()
-              })}
-            </p>
-          ) : (
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t("analytics.nextdnsUrlVisitsPending")}</p>
-          )}
+          <H5 className="mb-2 font-bold">
+            <InfoTip
+              content={
+                <span className="block space-y-1">
+                  <span className="block">{t("analytics.nextdnsUrlVisitsNote")}</span>
+                  <span className="block">
+                    {data.nextdns_urls?.recorded_since
+                      ? t("analytics.nextdnsUrlVisitsSince", {
+                          time: new Date(data.nextdns_urls.recorded_since * 1000).toLocaleString()
+                        })
+                      : t("analytics.nextdnsUrlVisitsPending")}
+                  </span>
+                </span>
+              }
+            >
+              {t("analytics.nextdnsUrlVisits")}
+            </InfoTip>
+          </H5>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -359,24 +346,54 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ profileId, toaster
                   <th className="py-2 pr-3 font-medium">{t("analytics.nextdnsUrl")}</th>
                   <th className="py-2 pr-3 font-medium">{t("analytics.nextdnsRangeVisits")}</th>
                   <th className="py-2 pr-3 font-medium">{t("analytics.nextdnsMonthVisits", { month: data.nextdns_urls?.month || data.nextdns_quota?.month || "" })}</th>
+                  <th className="py-2 pr-3 font-medium">{t("analytics.usageProjected")}</th>
                   <th className="py-2 font-medium">{t("analytics.nextdnsMonthRemaining")}</th>
                 </tr>
               </thead>
               <tbody>
-                {(data.nextdns_urls?.urls || []).map((row) => (
-                  <tr key={row.upstream_url || "unlabeled"} className="border-t border-gray-100 dark:border-gray-800">
-                    <td className="py-2 pr-3 break-all dark:text-white">{row.source_name || row.upstream_url || t("analytics.nextdnsUrlUnlabeled")}</td>
-                    <td className="py-2 pr-3 font-semibold dark:text-white">{row.range_visits.toLocaleString()}</td>
-                    <td className="py-2 pr-3 dark:text-white">{row.month_visits.toLocaleString()} / {row.limit.toLocaleString()}</td>
-                    <td className={`py-2 ${row.month_visits >= row.limit * 0.8 ? "text-amber-600 dark:text-amber-400" : "dark:text-white"}`}>
-                      {row.remaining.toLocaleString()}
+                {(data.nextdns_urls?.urls || []).map((row) => {
+                  const proj = data.filtering_estimate?.usage.perUrl.find(
+                    (u) => u.upstream_url === row.upstream_url
+                  );
+                  return (
+                    <tr key={row.upstream_url || "unlabeled"} className="border-t border-gray-100 dark:border-gray-800">
+                      <td className="py-2 pr-3 break-all dark:text-white">{row.source_name || row.upstream_url || t("analytics.nextdnsUrlUnlabeled")}</td>
+                      <td className="py-2 pr-3 font-semibold dark:text-white">{row.range_visits.toLocaleString()}</td>
+                      <td className="py-2 pr-3 tabular-nums dark:text-white">{row.month_visits.toLocaleString()} / {row.limit.toLocaleString()}</td>
+                      <td className="py-2 pr-3">
+                        {proj ? <ProjectedCell usage={proj} /> : <span className="text-gray-400">—</span>}
+                      </td>
+                      <td className={`py-2 tabular-nums ${row.month_visits >= row.limit * 0.8 ? "text-amber-600 dark:text-amber-400" : "dark:text-white"}`}>
+                        {row.remaining.toLocaleString()}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {data.filtering_estimate && (data.nextdns_urls?.urls?.length || 0) > 1 && (
+                  <tr className="border-t-2 border-gray-200 dark:border-gray-700 font-semibold">
+                    <td className="py-2 pr-3 dark:text-white">{t("analytics.usageTotal")}</td>
+                    <td className="py-2 pr-3 tabular-nums dark:text-white">
+                      {(data.nextdns_urls?.urls || []).reduce((acc, r) => acc + r.range_visits, 0).toLocaleString()}
+                    </td>
+                    <td className="py-2 pr-3 tabular-nums dark:text-white">
+                      {data.filtering_estimate.usage.used.toLocaleString()} / {data.filtering_estimate.usage.limit.toLocaleString()}
+                    </td>
+                    <td className="py-2 pr-3">
+                      <ProjectedCell
+                        usage={data.filtering_estimate.usage}
+                        limitNote={data.filtering_estimate.usage.limitSource === "budget"
+                          ? t("analytics.limitBudget")
+                          : t("analytics.limitFree", { count: Math.max(1, data.filtering_estimate.usage.urlCount) })}
+                      />
+                    </td>
+                    <td className="py-2 tabular-nums dark:text-white">
+                      {Math.max(0, data.filtering_estimate.usage.limit - data.filtering_estimate.usage.used).toLocaleString()}
                     </td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
           </div>
-          <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">{t("analytics.nextdnsQuotaLearning")}</p>
         </Card>
       )}
 

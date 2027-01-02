@@ -676,12 +676,9 @@
     "blockSources": "Block sources",
     "blockSourcesNote": "Classified from raw log reasons, so it is bounded by log retention; blocks older than retention are not counted. Records without a reason, or encrypted ones, count as Other.",
     "blockSourcesEmpty": "No blocked queries in this range yet.",
-    "estimateTitle": "Share needing DNS filtering and month estimate (currently NextDNS)",
     "askedRatio": "Needs DNS filtering",
     "askedOf": "{{asked}} / {{total}} queries",
     "localSplit": "Handled locally (no ask)",
-    "unknownHandling": "{{count}} unclassified (legacy records)",
-    "usageUsed": "Used this month (actually sent)",
     "usageProjected": "Projected month end",
     "usageLimit": "Quota limit",
     "limitFree": "NextDNS free quota × {{count}} URL(s)",
@@ -694,7 +691,12 @@
     "riskOver": "Projected to exceed quota",
     "riskUnknown": "Not enough data to estimate yet",
     "exhaustAt": "Projected to run out {{date}}",
-    "estimateNote": "The ratio comes from raw logs in the selected range and is bounded by log retention. Usage counts filtering queries actually sent; a failover second ask counts too because it really consumes quota. That is separate from the ratio on the left. The projection moves with new data; it is an estimate, not a guarantee."
+    "askedTip": "Share of queries in this range actually sent to DNS filtering (currently NextDNS), from raw logs; bounded by log retention.",
+    "legacySplit": "Legacy, not split",
+    "projectedTip": "Month-end projection from the last-7-days trend; it moves with new data and is an estimate, not a guarantee. Used counts queries actually sent, including failover second asks.",
+    "riskOverShort": "Over",
+    "riskNearShort": "Near limit",
+    "usageTotal": "Total"
   },
   "logs": {
     "title": "Query Logs",

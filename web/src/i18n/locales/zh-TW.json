@@ -676,12 +676,9 @@
     "blockSources": "封鎖來源",
     "blockSourcesNote": "依原始日誌的原因分類，受日誌留存時長限制；留存外的封鎖不會算進來。沒有原因或已加密的紀錄歸「其他」。",
     "blockSourcesEmpty": "這個區間還沒有封鎖紀錄。",
-    "estimateTitle": "需要問 DNS 過濾的比例與本月預估（目前 NextDNS）",
     "askedRatio": "需要問 DNS 過濾",
     "askedOf": "{{asked}} / {{total}} 筆查詢",
     "localSplit": "本機處理（不用問）",
-    "unknownHandling": "未區分 {{count}} 筆（舊紀錄）",
-    "usageUsed": "本月已用（實際送出）",
     "usageProjected": "預估月底",
     "usageLimit": "額度上限",
     "limitFree": "NextDNS 免費額度 × {{count}} 個網址",
@@ -694,7 +691,12 @@
     "riskOver": "預估會超過額度",
     "riskUnknown": "資料不足，暫時無法預估",
     "exhaustAt": "預估 {{date}} 用完",
-    "estimateNote": "比例依所選區間的原始日誌計算，受日誌留存時長限制。用量是實際送去 DNS 過濾的查詢數，備援切換多問一次也算，因為真的消耗額度；它跟左邊「需要問的比例」是兩件事。預估隨新資料變動，是估計不是保證。"
+    "askedTip": "這段時間的查詢裡，真的送去問 DNS 過濾（目前 NextDNS）的比例。依原始日誌計算，受日誌留存時長限制。",
+    "legacySplit": "舊紀錄未區分",
+    "projectedTip": "依近 7 天趨勢推估月底用量，隨新資料變動，是估計不是保證。已用是實際送出的次數，備援多問一次也算。",
+    "riskOverShort": "會超過",
+    "riskNearShort": "接近額度",
+    "usageTotal": "總計"
   },
   "logs": {
     "title": "查詢日誌",
