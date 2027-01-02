@@ -1,7 +1,6 @@
 import React from "react";
 import { Button, Callout, FormGroup, HTMLSelect, Intent, Switch, Tag } from "@blueprintjs/core";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
 import type { ProfileSettings } from "../types";
 import type { DnsRegistryEntryView, DnsRegistryView } from "../../../services/dnsRegistry";
 import { allRegistryEntries, refsOf, selectableAllowResolvers, selectableTeachers } from "../../DnsManagementView/utils/dnsRegistryUi";
@@ -11,10 +10,12 @@ interface PanelProps {
   settings: ProfileSettings;
   setSettings: (settings: ProfileSettings) => void;
   registry: DnsRegistryView | null;
+  /** Opens DNS Management in a modal over the flow (no navigation away). */
+  onOpenDnsManagement: () => void;
 }
 
 /** DNS filtering stage: filtering-service references in failover order + decision policy. */
-export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, registry }) => {
+export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, registry, onOpenDnsManagement }) => {
   const { t } = useTranslation();
   const refs = refsOf(settings);
   const decisions = settings.domain_decisions || {};
@@ -55,7 +56,7 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
           "dnsManagement.teacherHelp",
           "Unknown domains are sent to these DNS filtering services in order. Currently supported filtering provider: NextDNS; other DNS filtering providers can be added later. Cache, local rules, external lists, and learned verdicts are handled locally first; blocks are answered locally."
         )}{" "}
-        <Link to="/dns">{t("dnsManagement.manageInRegistry", "Manage entries in DNS Management")}</Link>
+        <Button minimal small intent={Intent.PRIMARY} className="!px-1" onClick={onOpenDnsManagement} text={t("dnsManagement.title", "DNS 管理")} />
       </p>
       {!registry && (
         <Callout intent={Intent.WARNING}>
@@ -149,7 +150,7 @@ export const TeacherRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, 
 };
 
 /** Allow stage: primary/backup resolvers plus the general upstream. */
-export const AllowRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, registry }) => {
+export const AllowRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, registry, onOpenDnsManagement }) => {
   const { t } = useTranslation();
   const refs = refsOf(settings);
   const resolverOptions = selectableAllowResolvers(registry);
@@ -171,7 +172,7 @@ export const AllowRefsPanel: React.FC<PanelProps> = ({ settings, setSettings, re
           "dnsManagement.allowHelp",
           "After DNS filtering allows a domain, the primary resolver fetches the real answer; the backup is used only on timeout, connection failure, or SERVFAIL. Filtering entries cannot be chosen here, so filtering queries are not double-counted."
         )}{" "}
-        <Link to="/dns">{t("dnsManagement.manageInRegistry", "Manage entries in DNS Management")}</Link>
+        <Button minimal small intent={Intent.PRIMARY} className="!px-1" onClick={onOpenDnsManagement} text={t("dnsManagement.title", "DNS 管理")} />
       </p>
       {!registry && (
         <Callout intent={Intent.WARNING}>

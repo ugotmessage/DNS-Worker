@@ -1665,7 +1665,6 @@
     "telegramTest": "发送 Telegram 测试",
     "telegramSent": "测试消息已发送。",
     "teacherHelp": "未知域名会依序送给这些 DNS 过滤服务判断。目前支持的过滤服务是 NextDNS，未来可再接其他 DNS 过滤。缓存、本地规则、外部名单与已学判定都先在本地处理；拦截也由本地响应。",
-    "manageInRegistry": "到 DNS 管理维护项目",
     "registryUnavailable": "DNS 总表加载失败，引用名称可能不完整。",
     "healthDomainsMissing": "自动备援切换尚无法判断：还没有已学判定可挑测试题。累积判定后会自动启用，不用设置任何东西。",
     "noTeachers": "尚未引用 DNS 过滤。未知域名依“未匹配规则时”处理。",

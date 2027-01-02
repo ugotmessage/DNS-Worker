@@ -1672,7 +1672,6 @@
     "telegramTest": "Send Telegram test",
     "telegramSent": "Test message sent.",
     "teacherHelp": "Unknown domains are sent to these DNS filtering services in order. Currently supported filtering provider: NextDNS; other DNS filtering providers can be added later. Cache, local rules, external lists, and learned verdicts are handled locally first; blocks are answered locally.",
-    "manageInRegistry": "Manage entries in DNS Management",
     "registryUnavailable": "DNS registry could not be loaded; reference names may be incomplete.",
     "healthDomainsMissing": "Automatic failover is not judging yet: there are no learned verdicts to pick a test domain from. Once verdicts accumulate it activates on its own — nothing to set up.",
     "noTeachers": "No DNS filtering referenced. Unknown domains follow \"On No Match\".",

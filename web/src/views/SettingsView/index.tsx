@@ -7,7 +7,7 @@ import { SettingsHeader } from "./components/SettingsHeader";
 import { QueryFlow, type FlowNode, type FlowNodeId } from "./components/QueryFlow";
 import { AllowRefsPanel, TeacherRefsPanel } from "./components/DnsRefsPanel";
 import { entryName } from "../DnsManagementView/utils/dnsRegistryUi";
-import { connectivityLabel, filteringLabel } from "../DnsManagementView";
+import { connectivityLabel, filteringLabel, DnsManagementSection } from "../DnsManagementView";
 import { DefaultPolicyCard } from "./components/DefaultPolicyCard";
 import { LogRetentionCard } from "./components/LogRetentionCard";
 import { LocalRetentionCard } from "./components/LocalRetentionCard";
@@ -55,6 +55,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
   // Local-source management opens in a modal over the flow instead of
   // navigating away (Park 2027-01-02: no way back from the linked pages).
   const [openSourceModal, setOpenSourceModal] = useState<"rules" | "lists" | "decision" | null>(null);
+  // DNS Management likewise opens in a modal from the filtering and
+  // allow-resolution panels instead of navigating to /dns.
+  const [openDnsModal, setOpenDnsModal] = useState(false);
   const { t } = useTranslation();
   const logRetentionOptions = useLogRetentionOptions(
     currentUser?.role === "admin",
@@ -104,11 +107,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
     }
   }, [profileId]);
 
+  const refreshRegistry = useCallback(() => {
+    getDnsRegistry().then(setRegistry).catch(() => {});
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     getDnsRegistry().then((view) => { if (!cancelled) setRegistry(view); }).catch(() => { if (!cancelled) setRegistry(null); });
     return () => { cancelled = true; };
   }, [profileId]);
+
+  const closeDnsModal = useCallback(() => {
+    setOpenDnsModal(false);
+    // Entries added/edited/deleted inside the modal must show up in the
+    // filtering order and resolver options without a manual reload.
+    refreshRegistry();
+  }, [refreshRegistry]);
+
+  const handleRegistryChange = useCallback((view: DnsRegistryView) => setRegistry(view), []);
 
   const patchLocalCounts = useCallback((fields: Partial<{ rules: number; lists: number; learned: number }>) => {
     setLocalCounts((prev) => prev.profileId === profileId
@@ -556,11 +572,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
         );
       }
       case "teacher":
-        return <TeacherRefsPanel settings={settings} setSettings={handleSettingsChange} registry={registry} />;
+        return <TeacherRefsPanel settings={settings} setSettings={handleSettingsChange} registry={registry} onOpenDnsManagement={() => setOpenDnsModal(true)} />;
       case "block":
         return <DefaultPolicyCard settings={settings} setSettings={handleSettingsChange} />;
       case "allow":
-        return <AllowRefsPanel settings={settings} setSettings={handleSettingsChange} registry={registry} />;
+        return <AllowRefsPanel settings={settings} setSettings={handleSettingsChange} registry={registry} onOpenDnsManagement={() => setOpenDnsModal(true)} />;
       case "response":
         return (
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
@@ -628,6 +644,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
           )}
           {openSourceModal === "decision" && (
             <DomainDecisionCard embedded profileId={profileId} onLearnedTotalChange={handleLearnedTotalChange} />
+          )}
+        </DialogBody>
+      </Dialog>
+      <Dialog
+        isOpen={openDnsModal}
+        onClose={closeDnsModal}
+        title={t("dnsManagement.title", "DNS 管理")}
+        className="flow-source-dialog"
+        canOutsideClickClose
+        canEscapeKeyClose
+      >
+        <DialogBody className="flow-source-dialog-body">
+          {openDnsModal && (
+            <DnsManagementSection embedded toasterRef={toasterRef} onSavingChange={onSavingChange} onRegistryChange={handleRegistryChange} />
           )}
         </DialogBody>
       </Dialog>

@@ -197,6 +197,32 @@ assert.ok(settingsIndex.includes("<CustomRulesSection embedded") &&
   settingsIndex.includes("<ExternalListsSection embedded") &&
   settingsIndex.includes("<DomainDecisionCard embedded"),
   "modals reuse the shared sections, not copies");
+// DNS Management opens in a modal from both flow panels that used to
+// link away to /dns (Park 2027-01-02: same no-way-back problem).
+// Entry text == modal title verbatim (dnsManagement.title both sides).
+const dnsRefsPanel = read("../src/views/SettingsView/components/DnsRefsPanel.tsx");
+assert.ok(!dnsRefsPanel.includes('to="/dns"') && !dnsRefsPanel.includes("react-router-dom") &&
+  !dnsRefsPanel.includes("manageInRegistry"),
+  "flow panels no longer navigate away to /dns");
+assert.equal(dnsRefsPanel.split('text={t("dnsManagement.title"').length - 1, 2,
+  "both panels carry the DNS Management modal entry with the modal title text");
+assert.ok(settingsIndex.includes('title={t("dnsManagement.title"'),
+  "DNS modal title is the same key as the entry text");
+assert.ok(settingsIndex.includes("<DnsManagementSection embedded"),
+  "DNS modal reuses the shared section, not a copy");
+assert.ok(settingsIndex.includes("closeDnsModal") && settingsIndex.includes("refreshRegistry") &&
+  settingsIndex.includes("onRegistryChange={handleRegistryChange}"),
+  "closing the DNS modal refreshes the registry behind the flow options");
+const dnsManagementSection = read("../src/views/DnsManagementView/components/DnsManagementSection.tsx");
+assert.ok(dnsManagementSection.includes("embedded") && dnsManagementSection.includes("onRegistryChange?.(view)"),
+  "shared DNS section hides its page heading when embedded and reports registry changes");
+const dnsManagementView = read("../src/views/DnsManagementView/index.tsx");
+assert.ok(dnsManagementView.includes("<DnsManagementSection {...props} />"),
+  "/dns route page renders the same shared section as the modal");
+for (const { name, data } of locales) {
+  assert.equal(lookup(data, "dnsManagement.manageInRegistry"), undefined,
+    `${name} dead navigate-away copy is gone`);
+}
 const customRulesSection = read("../src/views/RulesView/components/CustomRulesSection.tsx");
 const externalListsSection = read("../src/views/FilteringView/components/ExternalListsSection.tsx");
 assert.ok(customRulesSection.includes("onCountChange") && externalListsSection.includes("onEnabledCountChange"),
@@ -287,7 +313,7 @@ assert.deepEqual([...CHECK_INTERVAL_OPTIONS_SEC], [300, 900, 1800, 3600, 10800, 
 
 // List row shows both statuses, last check and interval; edit area carries
 // the test-domain fields and interval select under the same names.
-const dnsView = read("../src/views/DnsManagementView/index.tsx");
+const dnsView = read("../src/views/DnsManagementView/components/DnsManagementSection.tsx");
 for (const key of [
   "dnsManagement.connectivity", "dnsManagement.filteringCapability", "dnsManagement.lastCheck",
   "dnsManagement.checkInterval", "dnsManagement.filterCheckTitle", "dnsManagement.filterCheckHelp",
@@ -296,7 +322,7 @@ for (const key of [
   "dnsManagement.dnsUrl", "dnsManagement.filterCheckLastProbedBlock",
   "dnsManagement.filterCheckLastProbedBoth"
 ]) {
-  assert.ok(dnsView.includes(`"${key}"`), `DnsManagementView uses ${key}`);
+  assert.ok(dnsView.includes(`"${key}"`), `DnsManagementSection uses ${key}`);
 }
 assert.ok(!dnsView.includes("entry.last_reason}"), "raw last_reason enum must not be displayed");
 assert.ok(dnsView.includes("relativeTime(entry.last_check_at"), "list row shows relative last-check time");

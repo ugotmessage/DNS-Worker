@@ -1672,7 +1672,6 @@
     "telegramTest": "傳送 Telegram 測試",
     "telegramSent": "測試訊息已送出。",
     "teacherHelp": "未知網域會依序送給這些 DNS 過濾服務判斷。目前支援的過濾服務是 NextDNS，未來可再接其他 DNS 過濾。快取、本機規則、外部名單與已學判定都先在本機處理；封鎖也由本機回應。",
-    "manageInRegistry": "到 DNS 管理維護項目",
     "registryUnavailable": "DNS 總表載入失敗，引用名稱可能不完整。",
     "healthDomainsMissing": "自動備援切換尚無法判斷：還沒有已學判定可挑測試題。累積判定後會自動啟用，不用設定任何東西。",
     "noTeachers": "尚未引用 DNS 過濾。未知網域依「未匹配規則時」處理。",
