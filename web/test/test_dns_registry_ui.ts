@@ -178,11 +178,32 @@ for (const key of [
     assert.ok(lookup(data, key), `${name} missing ${key}`);
   }
 }
-assert.ok(settingsIndex.includes('linkText: t("dnsManagement.flowGoExternalLists"'),
-  "external lists panel has the go-to entry");
-for (const { name, data } of locales) {
-  assert.ok(lookup(data, "dnsManagement.flowGoExternalLists"), `${name} missing go-to external lists label`);
+// The three local-source entries open modals over the flow instead of
+// navigating away (Park 2027-01-02: linked pages had no way back).
+// Entry text == modal title verbatim for all three.
+for (const [modal, titleKey] of [["rules", "rules.title"], ["lists", "filtering.title"], ["decision", "rules.decision.title"]]) {
+  assert.ok(settingsIndex.includes(`modal: "${modal}"`), `flow panel has the ${modal} modal entry`);
+  assert.ok(settingsIndex.includes(`linkText: t("${titleKey}"`), `${modal} entry text is its modal title key`);
 }
+assert.ok(settingsIndex.includes("<Dialog") && settingsIndex.includes("flow-source-dialog"),
+  "flow renders the source modal dialog");
+assert.ok(settingsIndex.includes("canOutsideClickClose") && settingsIndex.includes("canEscapeKeyClose"),
+  "modal closes on backdrop click and Escape");
+assert.ok(settingsIndex.includes("closeSourceModal") && settingsIndex.includes("refreshLocalCounts"),
+  "closing the modal refreshes the node summary counts");
+assert.ok(!settingsIndex.includes("/rules#") && !settingsIndex.includes("/filter`") && !settingsIndex.includes("react-router-dom"),
+  "flow panel no longer navigates away to rules/filter pages");
+assert.ok(settingsIndex.includes("<CustomRulesSection embedded") &&
+  settingsIndex.includes("<ExternalListsSection embedded") &&
+  settingsIndex.includes("<DomainDecisionCard embedded"),
+  "modals reuse the shared sections, not copies");
+const customRulesSection = read("../src/views/RulesView/components/CustomRulesSection.tsx");
+const externalListsSection = read("../src/views/FilteringView/components/ExternalListsSection.tsx");
+assert.ok(customRulesSection.includes("onCountChange") && externalListsSection.includes("onEnabledCountChange"),
+  "shared sections report counts back to the flow summary");
+const filteringView = read("../src/views/FilteringView/index.tsx");
+assert.ok(filteringView.includes("<ExternalListsSection") && !filteringView.includes("AddListCard"),
+  "filter route page renders the same shared section");
 // External lists and rules live only behind the flow panel: no sidebar
 // entries (routes stay), on desktop or mobile (same menu component).
 const sidebarMenu = read("../src/layouts/sidebar/SidebarNavMenu.tsx");
@@ -193,20 +214,15 @@ assert.ok(!sidebarMenu.includes('"nav.rules"') && !sidebarMenu.includes('id: "ru
 const pageMeta = read("../src/hooks/usePageMeta.ts");
 assert.ok(pageMeta.includes('t("rules.title")') && !pageMeta.includes('"nav.rules"'),
   "rules page title comes from the destination page title, not the removed nav label");
-// Flow links land on the matching section of the rules page.
-assert.ok(settingsIndex.includes("/rules#custom-rules"),
-  "custom rules link anchors to the custom-rules section");
-assert.ok(settingsIndex.includes("/rules#domain-decision"),
-  "learned verdicts link anchors to the domain-decision card");
+// Direct-URL anchors on the rules page still land on the matching
+// section even though the flow itself opens modals now.
 const rulesView = read("../src/views/RulesView/index.tsx");
 assert.ok(rulesView.includes('id="custom-rules"') && rulesView.includes('id="domain-decision"'),
   "rules page exposes both anchor sections");
 assert.ok(rulesView.includes("location.hash") && rulesView.includes("scrollIntoView"),
   "rules page scrolls the anchored section into view");
-assert.ok(settingsIndex.includes('linkText: t("rules.title"'),
-  "custom rules link text is the destination page title");
-assert.ok(settingsIndex.includes('linkText: t("rules.decision.title"'),
-  "learned verdicts link text is the destination card title");
+assert.ok(rulesView.includes("<CustomRulesSection") && rulesView.includes("<DomainDecisionCard"),
+  "rules route page renders the same shared sections as the modals");
 assert.ok(lookup(locales[1].data, "dnsManagement.flowExternalListsHelp")!.includes("不用問 DNS 過濾"),
   "zh-TW external lists help explains local blocking saves filtering quota");
 assert.ok(settingsIndex.includes("learned_total"), "learned count uses the real total, not a list length");

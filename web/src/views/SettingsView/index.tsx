@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { Card, Spinner, Intent, FormGroup, InputGroup } from "@blueprintjs/core";
-import { Link } from "react-router-dom";
+import { Button, Card, Dialog, DialogBody, Spinner, Intent, FormGroup, InputGroup } from "@blueprintjs/core";
 import { useTranslation } from "react-i18next";
 
 import type {  Profile, ProfileSettings, SettingsViewProps, TestResponse  } from "./types";
@@ -16,6 +15,9 @@ import { AdvancedEcsCard } from "./components/AdvancedEcsCard";
 import { BestEffortEchCard } from "./components/BestEffortEchCard";
 import { TtlOverrideCard } from "./components/TtlOverrideCard";
 import { PauseFilteringCard } from "./components/PauseFilteringCard";
+import { CustomRulesSection } from "../RulesView/components/CustomRulesSection";
+import { DomainDecisionCard } from "../RulesView/components/DomainDecisionCard";
+import { ExternalListsSection } from "../FilteringView/components/ExternalListsSection";
 import { DnsTestCard } from "./components/DnsTestCard";
 import { ProfileDangerZone } from "./components/ProfileDangerZone";
 import { blockModeLabel, unknownPolicyLabel } from "./components/flowLabels";
@@ -50,6 +52,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
     learned: null
   });
   const [selectedNode, setSelectedNode] = useState<FlowNodeId>("teacher");
+  // Local-source management opens in a modal over the flow instead of
+  // navigating away (Park 2027-01-02: no way back from the linked pages).
+  const [openSourceModal, setOpenSourceModal] = useState<"rules" | "lists" | "decision" | null>(null);
   const { t } = useTranslation();
   const logRetentionOptions = useLogRetentionOptions(
     currentUser?.role === "admin",
@@ -105,21 +110,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
     return () => { cancelled = true; };
   }, [profileId]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const patch = (fields: Partial<{ rules: number; lists: number; learned: number }>) => {
-      if (cancelled) return;
-      setLocalCounts((prev) => prev.profileId === profileId
-        ? { ...prev, ...fields }
-        : { profileId, rules: null, lists: null, learned: null, ...fields });
-    };
-    getProfileRules(profileId).then((rules) => patch({ rules: rules.length })).catch(() => {});
-    getProfileLists(profileId)
-      .then((lists) => patch({ lists: lists.filter((list) => Boolean(list.enabled)).length }))
-      .catch(() => {});
-    getDomainDecisions(profileId).then((config) => patch({ learned: config.learned_total })).catch(() => {});
-    return () => { cancelled = true; };
+  const patchLocalCounts = useCallback((fields: Partial<{ rules: number; lists: number; learned: number }>) => {
+    setLocalCounts((prev) => prev.profileId === profileId
+      ? { ...prev, ...fields }
+      : { profileId, rules: null, lists: null, learned: null, ...fields });
   }, [profileId]);
+
+  const refreshLocalCounts = useCallback(() => {
+    getProfileRules(profileId).then((rules) => patchLocalCounts({ rules: rules.length })).catch(() => {});
+    getProfileLists(profileId)
+      .then((lists) => patchLocalCounts({ lists: lists.filter((list) => Boolean(list.enabled)).length }))
+      .catch(() => {});
+    getDomainDecisions(profileId).then((config) => patchLocalCounts({ learned: config.learned_total })).catch(() => {});
+  }, [profileId, patchLocalCounts]);
+
+  useEffect(() => {
+    refreshLocalCounts();
+  }, [refreshLocalCounts]);
+
+  const closeSourceModal = useCallback(() => {
+    setOpenSourceModal(null);
+    // Whatever changed inside the modal, the node summary and panel
+    // counts must reflect it without a page reload.
+    refreshLocalCounts();
+  }, [refreshLocalCounts]);
+
+  const handleRulesCountChange = useCallback((count: number) => patchLocalCounts({ rules: count }), [patchLocalCounts]);
+  const handleListsCountChange = useCallback((count: number) => patchLocalCounts({ lists: count }), [patchLocalCounts]);
+  const handleLearnedTotalChange = useCallback((total: number) => patchLocalCounts({ learned: total }), [patchLocalCounts]);
 
   useEffect(() => {
     isInitialLoad.current = true;
@@ -493,21 +511,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
             title: t("rules.title", "Custom Rules"),
             count: customRulesCount,
             help: t("dnsManagement.flowCustomRulesHelp", "Block, allow, or redirect rules you wrote yourself. Highest priority; checked first."),
-            to: `/dash/${profileId}/rules#custom-rules`,
+            modal: "rules" as const,
             linkText: t("rules.title", "Custom Rules")
           },
           {
             title: t("filtering.title", "External Lists"),
             count: externalListsCount,
             help: t("dnsManagement.flowExternalListsHelp", "Blocklists maintained by others that you subscribe to, such as ad lists. Domains on a list are blocked locally without asking DNS filtering, saving quota."),
-            to: `/dash/${profileId}/filter`,
-            linkText: t("dnsManagement.flowGoExternalLists", "Go to External Lists")
+            modal: "lists" as const,
+            linkText: t("filtering.title", "External Lists")
           },
           {
             title: t("dnsManagement.flowLearnedVerdicts", "Learned verdicts"),
             count: learnedCount,
             help: t("dnsManagement.flowLearnedHelp", "Domains DNS filtering already judged are remembered locally, so next time the remembered verdict is used without asking again."),
-            to: `/dash/${profileId}/rules#domain-decision`,
+            modal: "decision" as const,
             linkText: t("rules.decision.title", "Domain decision lookup")
           }
         ];
@@ -526,7 +544,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
                     <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
                       <span className="font-semibold">{source.title}</span>
                       <span className="bp6-text-muted">{source.count}</span>
-                      <Link to={source.to}>{source.linkText}</Link>
+                      <Button minimal small intent={Intent.PRIMARY} className="!px-1" onClick={() => setOpenSourceModal(source.modal)} text={source.linkText} />
                     </div>
                     <p className="bp6-text-muted m-0 text-sm">{source.help}</p>
                   </div>
@@ -587,6 +605,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ profileId, toasterRe
         </h3>
         {selectedPanel()}
       </Card>
+      <Dialog
+        isOpen={openSourceModal !== null}
+        onClose={closeSourceModal}
+        title={
+          openSourceModal === "rules"
+            ? t("rules.title", "Custom Rules")
+            : openSourceModal === "lists"
+              ? t("filtering.title", "External Lists")
+              : t("rules.decision.title", "Domain decision lookup")
+        }
+        className="flow-source-dialog"
+        canOutsideClickClose
+        canEscapeKeyClose
+      >
+        <DialogBody className="flow-source-dialog-body">
+          {openSourceModal === "rules" && (
+            <CustomRulesSection embedded profileId={profileId} toasterRef={toasterRef} onCountChange={handleRulesCountChange} />
+          )}
+          {openSourceModal === "lists" && (
+            <ExternalListsSection embedded profileId={profileId} toasterRef={toasterRef} onEnabledCountChange={handleListsCountChange} />
+          )}
+          {openSourceModal === "decision" && (
+            <DomainDecisionCard embedded profileId={profileId} onLearnedTotalChange={handleLearnedTotalChange} />
+          )}
+        </DialogBody>
+      </Dialog>
     </div>
   );
 };

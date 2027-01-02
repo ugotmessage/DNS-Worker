@@ -319,3 +319,25 @@ html:not(.dark) .bp6-section > .bp6-section-header {
   -moz-appearance: textfield;
   appearance: textfield;
 }
+
+/* Settings-flow source modals (custom rules / external lists / domain
+   decision lookup): wide on desktop, near-fullscreen on mobile, body
+   scrolls so the flow page underneath never moves. */
+.flow-source-dialog {
+  width: min(1120px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+}
+.flow-source-dialog .bp6-dialog-body {
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+}
+@media (max-width: 640px) {
+  .flow-source-dialog {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    margin: 8px;
+  }
+}

@@ -1703,7 +1703,6 @@
     "flowLocalSourcesHelp": "查詢先在本機依這個順序判斷，都沒命中才問 DNS 過濾。",
     "flowCustomRulesHelp": "你自己寫的封鎖、放行或重新導向規則，優先權最高，先看這裡。",
     "flowExternalListsHelp": "訂閱別人維護的封鎖名單（例如廣告清單）。名單內的網域在本機直接封鎖，不用問 DNS 過濾、省額度。",
-    "flowGoExternalLists": "前往外部清單",
     "flowLearnedVerdicts": "已學判定",
     "flowLearnedHelp": "DNS 過濾判過的網域記在本機，下次直接照記住的判定處理，不用再問。",
     "flowCustomRulesCount": "{{count}} 條",

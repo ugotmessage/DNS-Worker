@@ -1696,7 +1696,6 @@
     "flowLocalSourcesHelp": "查询先在本机按这个顺序判断，都没命中才问 DNS 过滤。",
     "flowCustomRulesHelp": "你自己写的封锁、放行或重定向规则，优先级最高，先看这里。",
     "flowExternalListsHelp": "订阅别人维护的封锁名单（例如广告列表）。名单内的域名在本机直接封锁，不用问 DNS 过滤、省额度。",
-    "flowGoExternalLists": "前往外部列表",
     "flowLearnedVerdicts": "已学判定",
     "flowLearnedHelp": "DNS 过滤判过的域名记在本机，下次直接按记住的判定处理，不用再问。",
     "flowCustomRulesCount": "{{count}} 条",

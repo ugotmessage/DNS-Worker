@@ -39,6 +39,10 @@ import {
 export interface DomainDecisionCardProps {
   profileId: string;
   settingsOnly?: boolean;
+  /** Inside a modal: hide the card heading (the modal title carries it). */
+  embedded?: boolean;
+  /** Reports the learned-verdict total so the flow summary stays current. */
+  onLearnedTotalChange?: (total: number) => void;
 }
 
 function verdictLabel(t: (key: string, fallback: string) => string, value: string | null | undefined): string {
@@ -51,7 +55,7 @@ function verdictLabel(t: (key: string, fallback: string) => string, value: strin
   return t("rules.decision.verdictNone", "None");
 }
 
-export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileId, settingsOnly = false }) => {
+export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileId, settingsOnly = false, embedded = false, onLearnedTotalChange }) => {
   const { t, i18n } = useTranslation();
   const [config, setConfig] = useState<DomainDecisionConfig | null>(null);
   const [configLoading, setConfigLoading] = useState(true);
@@ -72,6 +76,7 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
     try {
       const data = await getDomainDecisions(profileId);
       setConfig(data);
+      onLearnedTotalChange?.(data.learned_total);
       setEnabled(Boolean(data.enabled));
       setLearningEnabled(Boolean(data.learning_enabled));
       setClassifierUrl(data.classifier_url || "");
@@ -81,7 +86,7 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
     } finally {
       setConfigLoading(false);
     }
-  }, [profileId, t]);
+  }, [profileId, t, onLearnedTotalChange]);
 
   useEffect(() => {
     void loadConfig();
@@ -249,7 +254,7 @@ export const DomainDecisionCard: React.FC<DomainDecisionCardProps> = ({ profileI
 
   return (
     <Card elevation={Elevation.ONE} className="mb-8 p-6">
-      <h2 className="bp6-heading m-0 mb-2">{t("rules.decision.title", "Domain decision lookup")}</h2>
+      {!embedded && <h2 className="bp6-heading m-0 mb-2">{t("rules.decision.title", "Domain decision lookup")}</h2>}
       <p className="bp6-text-muted mt-0 mb-4">
         {t(
           "rules.decision.subtitle",

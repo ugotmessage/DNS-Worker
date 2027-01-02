@@ -1703,7 +1703,6 @@
     "flowLocalSourcesHelp": "Queries are judged locally in this order first; only domains none of these cover go to DNS filtering.",
     "flowCustomRulesHelp": "Block, allow, or redirect rules you wrote yourself. Highest priority; checked first.",
     "flowExternalListsHelp": "Blocklists maintained by others that you subscribe to, such as ad lists. Domains on a list are blocked locally without asking DNS filtering, saving quota.",
-    "flowGoExternalLists": "Go to External Lists",
     "flowLearnedVerdicts": "Learned verdicts",
     "flowLearnedHelp": "Domains DNS filtering already judged are remembered locally, so next time the remembered verdict is used without asking again.",
     "flowCustomRulesCount": "{{count}} rules",
