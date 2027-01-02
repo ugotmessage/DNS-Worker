@@ -7,6 +7,7 @@ import { LogDestinationAnalytics } from "./destinations";
 import {
   ActionCountResult,
   TimeSeriesTrendPoint,
+  BlockSourceResult,
   DomainCountResult,
   ClientCountResult,
   DestinationCountResult,
@@ -100,6 +101,15 @@ export class LogAnalyticsModel {
   /**
    * Retrieves top client IPs and locations for a given time range.
    */
+  async getBlockSources(
+    profileId: string,
+    since: number,
+    until: number,
+    accessPointId?: string
+  ): Promise<BlockSourceResult[]> {
+    return this.domains.getBlockSources(profileId, since, until, accessPointId);
+  }
+
   async getClients(
     profileId: string,
     since: number,
@@ -153,12 +163,13 @@ export class LogAnalyticsModel {
     interval: string,
     accessPointId?: string
   ): Promise<DashboardAnalyticsResult> {
-    const [summary, trend, topAllowed, topBlocked, clients, destinations] =
+    const [summary, trend, topAllowed, topBlocked, blockSources, clients, destinations] =
       await Promise.all([
         this.getSummary(profileId, since, until, undefined, accessPointId),
         this.getTrend(profileId, since, until, interval, accessPointId),
         this.getTopAllowed(profileId, since, until, accessPointId),
         this.getTopBlocked(profileId, since, until, accessPointId),
+        this.getBlockSources(profileId, since, until, accessPointId),
         this.getClients(profileId, since, until, accessPointId),
         this.getDestinations(profileId, since, until, accessPointId)
       ]);
@@ -167,6 +178,7 @@ export class LogAnalyticsModel {
       trend,
       top_allowed: topAllowed,
       top_blocked: topBlocked,
+      block_sources: blockSources,
       clients,
       destinations
     };

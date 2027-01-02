@@ -668,7 +668,29 @@
     "decisionRedirect": "重新导向",
     "decisionFail": "失败",
     "decisionTotal": "共 {{count}} 笔",
-    "stopSync": "停止同步"
+    "stopSync": "停止同步",
+    "blockSources": "封锁来源",
+    "blockSourcesNote": "依原始日志的原因分类，受日志留存时长限制；留存外的封锁不会算进来。没有原因或已加密的记录归「其他」。",
+    "blockSourcesEmpty": "这个区间还没有封锁记录。",
+    "estimateTitle": "需要问 DNS 过滤的比例与本月预估（目前 NextDNS）",
+    "askedRatio": "需要问 DNS 过滤",
+    "askedOf": "{{asked}} / {{total}} 笔查询",
+    "localSplit": "本机处理（不用问）",
+    "unknownHandling": "未区分 {{count}} 笔（旧记录）",
+    "usageUsed": "本月已用（实际送出）",
+    "usageProjected": "预估月底",
+    "usageLimit": "额度上限",
+    "limitFree": "NextDNS 免费额度 × {{count}} 个网址",
+    "limitBudget": "你设定的月预算",
+    "monthAvg": "本月日均",
+    "last7Avg": "近 7 天日均",
+    "sampleDays": "样本 {{days}} 天",
+    "riskWithin": "预估在额度内",
+    "riskNear": "接近额度，要留意",
+    "riskOver": "预估会超过额度",
+    "riskUnknown": "资料不足，暂时无法预估",
+    "exhaustAt": "预估 {{date}} 用完",
+    "estimateNote": "比例依所选区间的原始日志计算，受日志留存时长限制。用量是实际送去 DNS 过滤的查询数，备援切换多问一次也算，因为真的消耗额度；它跟左边「需要问的比例」是两件事。预估随新资料变动，是估计不是保证。"
   },
   "logs": {
     "title": "查询日志",
@@ -753,7 +775,19 @@
     "exportError": "日志导出失败",
     "e2eeLockedExportWarning": "部分日志处于加密状态且未解锁，导出的数据可能包含未解密占位内容。",
     "scrollToTop": "至顶",
-    "decryptionFailed": "[解密失败]"
+    "decryptionFailed": "[解密失败]",
+    "allCategories": "全部来源",
+    "category": {
+      "external_list": "外部清单",
+      "custom_rule": "自定义规则",
+      "learned": "已学判定",
+      "dns_filtering": "DNS 过滤",
+      "manual": "手动设定",
+      "default_policy": "默认政策",
+      "paused": "暂停过滤",
+      "cache": "缓存",
+      "other": "其他"
+    }
   },
   "filtering": {
     "title": "外部列表",

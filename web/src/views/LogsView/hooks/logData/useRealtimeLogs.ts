@@ -1,3 +1,4 @@
+import { classifyLogReason } from "../../../../../../src/lib/logSource";
 import { useEffect } from "react";
 import type { LogEntry } from "../../types";
 import { logsWs } from "../../../../services";
@@ -7,6 +8,7 @@ export interface UseRealtimeLogsParams {
   realtimeRefresh: boolean;
   statusFilter: string | null;
   sourceFilter: string | null;
+  categoryFilter: string | null;
   accessPointIdFilter: string | null;
   destCountryFilter: string | null;
   ispFilter: string | null;
@@ -27,6 +29,7 @@ export function useRealtimeLogs({
   realtimeRefresh,
   statusFilter,
   sourceFilter,
+  categoryFilter,
   accessPointIdFilter,
   destCountryFilter,
   ispFilter,
@@ -47,6 +50,7 @@ export function useRealtimeLogs({
       const filteredNew = newLogs.filter((log) => {
         if (statusFilter && log.action !== statusFilter) return false;
         if (sourceFilter && log.decision_source !== sourceFilter) return false;
+        if (categoryFilter && classifyLogReason(log.reason) !== categoryFilter) return false;
         if (accessPointIdFilter && log.access_point_id !== accessPointIdFilter) return false;
         if (
           destCountryFilter &&
@@ -100,6 +104,7 @@ export function useRealtimeLogs({
     realtimeRefresh,
     statusFilter,
     sourceFilter,
+    categoryFilter,
     accessPointIdFilter,
     destCountryFilter,
     ispFilter,

@@ -16,6 +16,7 @@ export function useLogFilters(profileId: string) {
   }, []);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [sourceFilter, setSourceFilter] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [accessPointIdFilter, setAccessPointIdFilter] = useState<string | null>(null);
   const [accessPoints, setAccessPoints] = useState<AccessPoint[]>([]);
   const [destCountryFilter, setDestCountryFilterState] = useState<string | null>(null);
@@ -43,7 +44,9 @@ export function useLogFilters(profileId: string) {
     statusFilter,
     setStatusFilter,
     sourceFilter,
+    categoryFilter,
     setSourceFilter,
+    setCategoryFilter,
     accessPointIdFilter,
     setAccessPointIdFilter,
     accessPoints,

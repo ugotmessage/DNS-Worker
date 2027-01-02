@@ -3,6 +3,9 @@
  * @description Deterministic synthetic analytics and ISP telemetry generators for Demo Mode.
  */
 
+import { classifyLogReason } from "../logSource";
+import { projectMonthUsage, type FilteringEstimate } from "../filteringEstimate";
+import { taipeiMonthBounds, taipeiMonthKey, NEXTDNS_MONTHLY_QUERY_LIMIT } from "../nextdnsQuota";
 import {
   DEFAULT_DEMO_DOMAIN,
   DEMO_CLIENT_POOL,
@@ -23,6 +26,8 @@ export interface DemoAnalyticsResultPayload {
   trend: { timestamp: number; action: string; count: number }[];
   top_allowed: { domain: string; count: number }[];
   top_blocked: { domain: string; count: number }[];
+  block_sources: { category: string; count: number }[];
+  filtering_estimate: FilteringEstimate;
   clients: { client_ip: string; geo_country: string | null; count: number }[];
   destinations: { country_code: string; country: string; count: number }[];
 }
@@ -170,7 +175,49 @@ export function buildDemoAnalyticsPayload(
   });
 
   const destinations = Array.from(destAggregate.values()).sort((a, b) => b.count - a.count);
-  return { summary, trend, top_allowed, top_blocked, clients, destinations };
+  const blockSourceMap = new Map<string, number>();
+  blockTemplates.forEach((tpl, i) => {
+    const category = classifyLogReason(tpl.reason);
+    blockSourceMap.set(category, (blockSourceMap.get(category) || 0) + (blockCounts[i] || 0));
+  });
+  const block_sources = Array.from(blockSourceMap.entries())
+    .map(([category, count]) => ({ category, count }))
+    .filter((item) => item.count > 0)
+    .sort((a, b) => b.count - a.count);
+  const asked = Math.round(totalQueries * 0.18);
+  const localTotal = Math.max(0, totalQueries - asked);
+  const nowSec = Math.floor(Date.now() / 1000);
+  const bounds = taipeiMonthBounds();
+  const used = asked * 12;
+  const filtering_estimate: FilteringEstimate = {
+    ratio: {
+      total: totalQueries,
+      asked,
+      askedPct: totalQueries > 0 ? (asked / totalQueries) * 100 : 0,
+      unknown: 0,
+      localByCategory: [
+        { category: "external_list", count: Math.round(localTotal * 0.45) },
+        { category: "learned", count: Math.round(localTotal * 0.3) },
+        { category: "cache", count: Math.round(localTotal * 0.2) },
+        { category: "custom_rule", count: Math.max(0, localTotal - Math.round(localTotal * 0.95)) },
+      ].filter((r) => r.count > 0),
+    },
+    usage: {
+      ...projectMonthUsage({
+        used,
+        limit: NEXTDNS_MONTHLY_QUERY_LIMIT,
+        last7Count: asked * 7,
+        sampleDays: 7,
+        monthStartSec: bounds.start,
+        monthEndSec: bounds.end,
+        nowSec,
+      }),
+      month: taipeiMonthKey(),
+      limitSource: "free_limit",
+      urlCount: 1,
+    },
+  };
+  return { summary, trend, top_allowed, top_blocked, block_sources, filtering_estimate, clients, destinations };
 }
 
 /**

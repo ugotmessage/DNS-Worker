@@ -12,6 +12,7 @@ import { ensureDemoLogsForWindow } from "../../lib/demoMode";
 import { resolveLogRetentionLimits } from "../../constants/presets";
 import { nextDnsUrlFromSettings, readNextDnsQuota, readNextDnsUrlStats } from "../../lib/nextdnsQuota";
 import { readDecisionBreakdown } from "../../lib/decisionStats";
+import { readFilteringEstimate } from "../../lib/filteringEstimate";
 import { applyNextDnsDisplayNames, applyNextDnsUrlStatNames, namespacedNextDnsLabel } from "../../lib/nextdnsFailover/display";
 
 /**
@@ -79,6 +80,7 @@ export async function handleProfileLogsAndAnalyticsRequest(
     const recordType = urlParams.get('record_type') || undefined;
     const geoCountry = urlParams.get('geo_country') || undefined;
     const reason = urlParams.get('reason') || undefined;
+    const category = urlParams.get('category') || undefined;
     const startParam = urlParams.get('start');
     const endParam = urlParams.get('end');
     
@@ -130,6 +132,7 @@ export async function handleProfileLogsAndAnalyticsRequest(
           record_type: recordType,
           geo_country: geoCountry,
           reason,
+          category,
           export: true
         });
         return new Response(JSON.stringify(applyNextDnsDisplayNames(settings, results as Array<{ nextdns_url?: string | null }>)), {
@@ -182,7 +185,8 @@ export async function handleProfileLogsAndAnalyticsRequest(
       domain,
       record_type: recordType,
       geo_country: geoCountry,
-      reason
+      reason,
+      category
     });
     return new Response(JSON.stringify(applyNextDnsDisplayNames(settings, results as Array<{ nextdns_url?: string | null }>)), {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', 'Vary': 'Authorization' }
@@ -232,6 +236,7 @@ export async function handleProfileLogsAndAnalyticsRequest(
         else if (subResource === "trend") subData = demoAnalytics.trend;
         else if (subResource === "top_allowed") subData = demoAnalytics.top_allowed;
         else if (subResource === "top_blocked") subData = demoAnalytics.top_blocked;
+        else if (subResource === "block_sources") subData = demoAnalytics.block_sources || [];
         else if (subResource === "clients") subData = demoAnalytics.clients;
         else if (subResource === "destinations") {
           const limitParam = urlParams.get("limit");
@@ -265,7 +270,10 @@ export async function handleProfileLogsAndAnalyticsRequest(
         });
       }
 
-      return new Response(JSON.stringify(demoAnalytics), {
+      return new Response(JSON.stringify({
+        ...demoAnalytics,
+        filtering_estimate: demoAnalytics.filtering_estimate,
+      }), {
         headers: {
           "Content-Type": "application/json",
           "Cache-Control": "private, no-cache",
@@ -303,6 +311,8 @@ export async function handleProfileLogsAndAnalyticsRequest(
         data = await logModel.getTopAllowed(profileId, since, until, accessPointId);
       } else if (subResource === 'top_blocked') {
         data = await logModel.getTopBlocked(profileId, since, until, accessPointId);
+      } else if (subResource === 'block_sources') {
+        data = await logModel.getBlockSources(profileId, since, until, accessPointId);
       } else if (subResource === 'clients') {
         data = await logModel.getClients(profileId, since, until, accessPointId);
       } else if (subResource === 'destinations') {
@@ -351,7 +361,11 @@ export async function handleProfileLogsAndAnalyticsRequest(
       ...analytics,
       nextdns_quota: await readNextDnsQuota(env.DB, profileId, nextDnsUrlFromSettings(settings)),
       nextdns_urls: applyNextDnsUrlStatNames(settings, await readNextDnsUrlStats(env.DB, profileId, since, until, nextDnsUrlFromSettings(settings))),
-      decision_breakdown: await readDecisionBreakdown(env.DB, profileId, since, until, accessPointId)
+      decision_breakdown: await readDecisionBreakdown(env.DB, profileId, since, until, accessPointId),
+      filtering_estimate: await readFilteringEstimate(
+        env.DB, profileId, since, until, accessPointId,
+        settings?.domain_decisions?.quota?.monthly_budget
+      )
     };
 
     return new Response(JSON.stringify(payload), {

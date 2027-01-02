@@ -25,6 +25,7 @@ export interface AnalyticsData {
   trend: { timestamp: number; action: string; count: number }[];
   top_allowed: { domain: string; count: number }[];
   top_blocked: { domain: string; count: number }[];
+  block_sources?: { category: string; count: number }[];
   clients: { client_ip: string; geo_country: string; count: number }[];
   destinations: { country_code: string; country: string; count: number }[];
   nextdns_quota?: NextDnsQuotaView;
@@ -42,6 +43,32 @@ export interface AnalyticsData {
     }[];
   };
   decision_breakdown?: DecisionBreakdownView;
+  filtering_estimate?: FilteringEstimateView;
+}
+
+export interface FilteringEstimateView {
+  ratio: {
+    total: number;
+    asked: number;
+    askedPct: number;
+    unknown: number;
+    localByCategory: { category: string; count: number }[];
+  };
+  usage: {
+    used: number;
+    limit: number;
+    monthAvgDaily: number;
+    last7AvgDaily: number;
+    sampleDays: number;
+    projected: number;
+    projectedByMonthAvg: number;
+    projectedByLast7: number;
+    risk: "within" | "near" | "over" | "unknown";
+    exhaustAt: number | null;
+    month: string;
+    limitSource: "budget" | "free_limit";
+    urlCount: number;
+  };
 }
 
 export type TimeRange = "10m" | "1h" | "24h" | "7d" | "30d" | "custom";

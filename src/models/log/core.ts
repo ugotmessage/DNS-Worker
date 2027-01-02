@@ -4,6 +4,7 @@ import { escapeLikePattern, normalizeBoundedLimit } from "../../utils/sql";
 import { normalizeKemCtToBase64, normalizeLogBatchKemCt } from "../../lib/crypto/e2ee/base64";
 import { normalizeLogHandling } from "../../lib/decisionStats";
 import { allowedLogSql, effectiveLogActionSql } from "../../lib/upstreamRefusal";
+import { logSourceFilterSql } from "../../lib/logSource";
 
 let logSeqCounter = 0;
 
@@ -40,6 +41,8 @@ export interface GetLogsOptions {
   reason?: string;
   record_type?: string;
   source?: string;
+  /** Source category filter (see lib/logSource), e.g. "external_list". */
+  category?: string;
 }
 
 /**
@@ -187,6 +190,10 @@ export class LogCoreModel {
       whereClauses.push("(l.decision_source = 'local' OR ((l.decision_source IS NULL OR l.decision_source = '') AND l.reason = 'Memory Cache'))");
     } else if (options.source === "nextdns") {
       whereClauses.push("(l.decision_source = 'nextdns' OR ((l.decision_source IS NULL OR l.decision_source = '') AND l.reason = 'Upstream Block'))");
+    }
+    const categorySql = logSourceFilterSql(options.category, "l.reason");
+    if (categorySql) {
+      whereClauses.push(categorySql);
     }
     if (options.geo_country) {
       whereClauses.push("l.geo_country = ?");

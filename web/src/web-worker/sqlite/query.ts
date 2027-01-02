@@ -6,6 +6,7 @@
 
 import { getDatabase } from './database';
 import { resolveEffectiveLogsSource } from './querySource';
+import { logSourceFilterSql } from '../../../../src/lib/logSource';
 import type {
   WorkerQueryLogsParams,
   WorkerQueryResult,
@@ -27,6 +28,7 @@ export function handleQueryLogs(params: WorkerQueryLogsParams): WorkerQueryResul
     search,
     action,
     source,
+    category,
     accessPointId,
     destCountry,
     isp,
@@ -70,6 +72,10 @@ export function handleQueryLogs(params: WorkerQueryLogsParams): WorkerQueryResul
     conditions.push(`(${src.col('decision_source')} = 'local' OR ((${src.col('decision_source')} IS NULL OR ${src.col('decision_source')} = '') AND ${reasonCol} = 'Memory Cache'))`);
   } else if (source === 'nextdns') {
     conditions.push(`(${src.col('decision_source')} = 'nextdns' OR ((${src.col('decision_source')} IS NULL OR ${src.col('decision_source')} = '') AND ${reasonCol} = 'Upstream Block'))`);
+  }
+  const categorySql = logSourceFilterSql(category, reasonCol);
+  if (categorySql) {
+    conditions.push(categorySql);
   }
   if (accessPointId) {
     conditions.push(`${src.col('access_point_id')} = ?`);

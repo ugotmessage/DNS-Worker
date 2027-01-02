@@ -12,6 +12,7 @@ export interface LocalDbQueryParams {
   searchQuery: string;
   statusFilter: string | null;
   sourceFilter: string | null;
+  categoryFilter: string | null;
   accessPointIdFilter: string | null;
   destCountryFilter: string | null;
   ispFilter: string | null;
@@ -50,6 +51,7 @@ export async function queryInitialLocalLogs(
     searchQuery,
     statusFilter,
     sourceFilter,
+    categoryFilter,
     accessPointIdFilter,
     destCountryFilter,
     ispFilter,
@@ -63,6 +65,7 @@ export async function queryInitialLocalLogs(
     search: searchQuery || undefined,
     action: statusFilter || undefined,
     source: sourceFilter || undefined,
+    category: categoryFilter || undefined,
     accessPointId: accessPointIdFilter || undefined,
     destCountry: destCountryFilter || undefined,
     isp: ispFilter || undefined,
@@ -103,6 +106,7 @@ export async function queryInitialLocalLogs(
         search: searchQuery || undefined,
         action: statusFilter || undefined,
         source: sourceFilter || undefined,
+        category: categoryFilter || undefined,
         accessPointId: accessPointIdFilter || undefined,
         destCountry: destCountryFilter || undefined,
         isp: ispFilter || undefined,
@@ -160,6 +164,7 @@ export async function queryMoreLocalLogs(
     searchQuery,
     statusFilter,
     sourceFilter,
+    categoryFilter,
     accessPointIdFilter,
     destCountryFilter,
     ispFilter,
@@ -173,6 +178,7 @@ export async function queryMoreLocalLogs(
     search: searchQuery || undefined,
     action: statusFilter || undefined,
     source: sourceFilter || undefined,
+    category: categoryFilter || undefined,
     accessPointId: accessPointIdFilter || undefined,
     destCountry: destCountryFilter || undefined,
     isp: ispFilter || undefined,
@@ -212,6 +218,7 @@ export async function queryMoreLocalLogs(
           search: searchQuery || undefined,
           action: statusFilter || undefined,
           source: sourceFilter || undefined,
+          category: categoryFilter || undefined,
           accessPointId: accessPointIdFilter || undefined,
           destCountry: destCountryFilter || undefined,
           isp: ispFilter || undefined,

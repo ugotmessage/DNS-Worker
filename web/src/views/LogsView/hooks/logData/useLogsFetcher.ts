@@ -21,6 +21,7 @@ export interface UseLogsFetcherParams {
   customRange: { start: string; end: string };
   statusFilter: string | null;
   sourceFilter: string | null;
+  categoryFilter: string | null;
   accessPointIdFilter: string | null;
   destCountryFilter: string | null;
   ispFilter: string | null;
@@ -59,6 +60,7 @@ export function useLogsFetcher({
   customRange,
   statusFilter,
   sourceFilter,
+  categoryFilter,
   accessPointIdFilter,
   destCountryFilter,
   ispFilter,
@@ -120,6 +122,7 @@ export function useLogsFetcher({
           searchQuery,
           statusFilter,
           sourceFilter,
+          categoryFilter,
           accessPointIdFilter,
           destCountryFilter,
           ispFilter,
@@ -145,6 +148,7 @@ export function useLogsFetcher({
           if (searchQuery) statsParams.set("search", searchQuery);
           if (statusFilter) statsParams.set("status", statusFilter);
           if (sourceFilter) statsParams.set("source", sourceFilter);
+          if (categoryFilter) statsParams.set("category", categoryFilter);
           if (accessPointIdFilter) statsParams.set("access_point_id", accessPointIdFilter);
           if (destCountryFilter) statsParams.set("dest_country", destCountryFilter);
           if (ispFilter) statsParams.set("isp", ispFilter);
@@ -257,6 +261,7 @@ export function useLogsFetcher({
           isInitial,
           statusFilter,
           sourceFilter,
+          categoryFilter,
           accessPointIdFilter,
           destCountryFilter,
           ispFilter,
@@ -311,6 +316,7 @@ export function useLogsFetcher({
       searchQuery,
       statusFilter,
       sourceFilter,
+      categoryFilter,
       accessPointIdFilter,
       destCountryFilter,
       ispFilter
@@ -329,6 +335,7 @@ export function useLogsFetcher({
             search: searchQuery || undefined,
             action: statusFilter || undefined,
             source: sourceFilter || undefined,
+            category: categoryFilter || undefined,
             accessPointId: accessPointIdFilter || undefined,
             destCountry: destCountryFilter || undefined,
             isp: ispFilter || undefined,
@@ -358,6 +365,7 @@ export function useLogsFetcher({
       searchQuery,
       statusFilter,
       sourceFilter,
+      categoryFilter,
       accessPointIdFilter,
       destCountryFilter,
       ispFilter

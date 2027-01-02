@@ -61,11 +61,21 @@ export interface NextDnsQuotaResult {
   guard_active: boolean;
 }
 
+/**
+ * Blocked/redirected query count split by source category (see lib/logSource).
+ * Computed from raw logs, so it is bounded by log retention.
+ */
+export interface BlockSourceResult {
+  category: string;
+  count: number;
+}
+
 export interface DashboardAnalyticsResult {
   summary: ActionCountResult[];
   trend: TimeSeriesTrendPoint[];
   top_allowed: DomainCountResult[];
   top_blocked: DomainCountResult[];
+  block_sources?: BlockSourceResult[];
   clients: ClientCountResult[];
   destinations: DestinationCountResult[];
   nextdns_quota?: NextDnsQuotaResult;

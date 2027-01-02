@@ -6,6 +6,7 @@ import type { AccessPoint } from "../../../types/auth";
 import { TimeRangeSelector } from "./TimeRangeSelector";
 import { StatusFilter } from "./StatusFilter";
 import { SourceFilter } from "./SourceFilter";
+import { CategoryFilter } from "./CategoryFilter";
 import { AccessPointFilter } from "./AccessPointFilter";
 import { DestCountryFilter } from "./DestCountryFilter";
 import { IspFilter } from "./IspFilter";
@@ -26,6 +27,8 @@ export interface LogsHeaderProps {
   setStatusFilter: (val: string | null) => void;
   sourceFilter: string | null;
   setSourceFilter: (val: string | null) => void;
+  categoryFilter: string | null;
+  setCategoryFilter: (val: string | null) => void;
   accessPointIdFilter: string | null;
   setAccessPointIdFilter: (val: string | null) => void;
   accessPoints: AccessPoint[];
@@ -59,6 +62,8 @@ export const LogsHeader: React.FC<LogsHeaderProps> = ({
   setStatusFilter,
   sourceFilter,
   setSourceFilter,
+  categoryFilter,
+  setCategoryFilter,
   accessPointIdFilter,
   setAccessPointIdFilter,
   accessPoints,
@@ -78,11 +83,12 @@ export const LogsHeader: React.FC<LogsHeaderProps> = ({
   const { t } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(true);
 
-  const hasActiveFilters = statusFilter !== null || sourceFilter !== null || accessPointIdFilter !== null || destCountryFilter !== null || ispFilter !== null;
+  const hasActiveFilters = statusFilter !== null || sourceFilter !== null || categoryFilter !== null || accessPointIdFilter !== null || destCountryFilter !== null || ispFilter !== null;
 
   const handleClearFilters = () => {
     setStatusFilter(null);
     setSourceFilter(null);
+    setCategoryFilter(null);
     setAccessPointIdFilter(null);
     setDestCountryFilter(null);
     setIspFilter(null);
@@ -194,6 +200,11 @@ export const LogsHeader: React.FC<LogsHeaderProps> = ({
             <SourceFilter
               sourceFilter={sourceFilter}
               setSourceFilter={setSourceFilter}
+              isMobile={isMobile}
+            />
+            <CategoryFilter
+              categoryFilter={categoryFilter}
+              setCategoryFilter={setCategoryFilter}
               isMobile={isMobile}
             />
             {accessPoints.length > 0 && (

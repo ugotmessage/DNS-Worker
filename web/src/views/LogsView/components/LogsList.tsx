@@ -7,6 +7,7 @@ import type {  LogEntry  } from "../types";
 import { RequestProtocolBadge } from "./RequestProtocolBadge";
 import { DomainIcon } from "../../../components/DomainIcon";
 import { HandlingBadge } from "./HandlingBadge";
+import { CategoryBadge } from "./CategoryBadge";
 
 export interface LogsListProps {
   logs: LogEntry[];
@@ -93,6 +94,7 @@ export const LogsList: React.FC<LogsListProps> = ({
               )}
               {log.protocol && <RequestProtocolBadge protocol={log.protocol} />}
               <HandlingBadge log={log} />
+              <CategoryBadge log={log} />
             </div>
             <div className="text-[10px] opacity-40 font-mono italic">
               {log.latency ? `${log.latency}ms` : ""}

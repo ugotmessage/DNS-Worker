@@ -13,6 +13,7 @@ interface LogExportParams {
   customRange: { start: string; end: string };
   statusFilter: string | null;
   sourceFilter: string | null;
+  categoryFilter: string | null;
   accessPointIdFilter: string | null;
   destCountryFilter: string | null;
   ispFilter: string | null;
@@ -26,6 +27,7 @@ export function useLogExport({
   customRange,
   statusFilter,
   sourceFilter,
+  categoryFilter,
   accessPointIdFilter,
   destCountryFilter,
   ispFilter,
@@ -49,6 +51,7 @@ export function useLogExport({
       }
       if (statusFilter) params.set("status", statusFilter);
       if (sourceFilter) params.set("source", sourceFilter);
+      if (categoryFilter) params.set("category", categoryFilter);
       if (accessPointIdFilter) params.set("access_point_id", accessPointIdFilter);
       if (destCountryFilter) params.set("dest_country", destCountryFilter);
       if (ispFilter) params.set("isp", ispFilter);
@@ -66,6 +69,7 @@ export function useLogExport({
             search: searchQuery.trim() || undefined,
             action: statusFilter || undefined,
             source: sourceFilter || undefined,
+            category: categoryFilter || undefined,
             accessPointId: accessPointIdFilter || undefined,
             destCountry: destCountryFilter || undefined,
             isp: ispFilter || undefined,

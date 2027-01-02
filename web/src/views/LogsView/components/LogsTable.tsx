@@ -8,6 +8,7 @@ import { getFlagEmoji } from "../../../utils/getFlagEmoji";
 import { DomainIcon } from "../../../components/DomainIcon";
 import { RequestProtocolBadge } from "./RequestProtocolBadge";
 import { HandlingBadge } from "./HandlingBadge";
+import { CategoryBadge } from "./CategoryBadge";
 import {
   formatCountryTitle,
   isEncryptedLogLocked,
@@ -165,9 +166,16 @@ export const LogsTable: React.FC<LogsTableProps> = ({
     {
       key: "reason",
       header: t("logs.tableReason"),
-      headerClassName: "rounded-tr-xl",
-      cellClassName: "text-xs text-gray-500 italic truncate",
-      render: (log: LogEntry): React.ReactNode => log.reason || "-",
+      headerClassName: "w-72 2xl:w-96 rounded-tr-xl",
+      cellClassName: "text-xs text-gray-500",
+      render: (log: LogEntry): React.ReactNode => (
+        <div className="flex items-center gap-1.5 min-w-0">
+          <CategoryBadge log={log} />
+          <span className="italic truncate" title={log.reason || undefined}>
+            {log.reason || "-"}
+          </span>
+        </div>
+      ),
     },
   ];
 

@@ -52,13 +52,25 @@ export async function applyDomainDecisions(
   const viaNoAnswerAllow = noAnswer && (rawUnknown === "ALLOW" || rawUnknown === "DEFAULT");
 
   if (decision.action === "BLOCK") {
+    // Carry the decision path in the reason so logs/statistics can tell a
+    // learned verdict from a live DNS-filtering answer (see lib/logSource).
+    const blockReason =
+      decision.path === "learned_block"
+        ? "Domain Decision: Learned"
+        : decision.path === "manual_override"
+          ? "Domain Decision: Manual Override"
+          : decision.path === "classifier_block"
+            ? "Domain Decision: DNS Filtering"
+            : decision.path === "unknown_policy" || decision.path === "unavailable"
+              ? "Domain Decision: No Answer"
+              : "Domain Decision";
     return pipelineResolver.block(
       request,
       query,
       context,
       settings,
       "BLOCK",
-      "Domain Decision",
+      blockReason,
       undefined,
       undefined,
       track
@@ -77,9 +89,18 @@ export async function applyDomainDecisions(
 
   // A no-answer allow must not be cached: a cached answer would be
   // served before DNS filtering is asked again, bypassing it for the TTL.
+  const allowReason = viaNoAnswerAllow
+    ? "DNS filtering no answer; allow"
+    : decision.path === "learned_allow"
+      ? "Domain Decision Allow: Learned"
+      : decision.path === "manual_override"
+        ? "Domain Decision Allow: Manual Override"
+        : decision.path === "classifier_allow"
+          ? "Domain Decision Allow: DNS Filtering"
+          : undefined;
   return resolveAllowWithFailover(request, query, context, settings, track, {
     skipCache: viaNoAnswerAllow,
-    reason: viaNoAnswerAllow ? "DNS filtering no answer; allow" : undefined
+    reason: allowReason
   });
 }
 

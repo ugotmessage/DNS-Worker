@@ -17,6 +17,7 @@ export interface ServerStrategyParams {
   isInitial: boolean;
   statusFilter: string | null;
   sourceFilter: string | null;
+  categoryFilter: string | null;
   accessPointIdFilter: string | null;
   destCountryFilter: string | null;
   ispFilter: string | null;
@@ -46,6 +47,7 @@ export async function fetchServerLogs(params: ServerStrategyParams): Promise<Ser
     isInitial,
     statusFilter,
     sourceFilter,
+    categoryFilter,
     accessPointIdFilter,
     destCountryFilter,
     ispFilter,
@@ -62,6 +64,7 @@ export async function fetchServerLogs(params: ServerStrategyParams): Promise<Ser
   }
   if (statusFilter) urlParams.set("status", statusFilter);
   if (sourceFilter) urlParams.set("source", sourceFilter);
+  if (categoryFilter) urlParams.set("category", categoryFilter);
   if (accessPointIdFilter) urlParams.set("access_point_id", accessPointIdFilter);
   if (destCountryFilter) urlParams.set("dest_country", destCountryFilter);
   if (ispFilter) urlParams.set("isp", ispFilter);

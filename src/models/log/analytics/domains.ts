@@ -1,8 +1,9 @@
 import { D1Database } from "@cloudflare/workers-types";
 import { LogAggregationModel } from "../aggregation";
-import { DomainCountResult } from "./types";
+import { BlockSourceResult, DomainCountResult } from "./types";
 import { computeRollupWindow, buildRollupUnionParts, hasActiveE2eeKey } from "./rollupWindow";
 import { allowedLogSql, blockedLogSql } from "../../../lib/upstreamRefusal";
+import { logSourceCaseSql } from "../../../lib/logSource";
 
 /**
  * Handles top allowed and top blocked domain analytics.
@@ -48,6 +49,33 @@ export class LogDomainAnalytics {
     accessPointId?: string
   ): Promise<DomainCountResult[]> {
     return this.queryTopDomains(profileId, since, until, "BLOCK_OR_REDIRECT", accessPointId);
+  }
+
+  /**
+   * Blocked/redirected counts split by source category, from raw logs
+   * (hourly rollups only carry action, so this is bounded by log retention).
+   */
+  async getBlockSources(
+    profileId: string,
+    since: number,
+    until: number,
+    accessPointId?: string
+  ): Promise<BlockSourceResult[]> {
+    const params: (string | number)[] = [profileId, since, until];
+    let apClause = "";
+    if (accessPointId) {
+      apClause = " AND access_point_id = ?";
+      params.push(accessPointId);
+    }
+    const { results } = await this.db.prepare(`
+      SELECT ${logSourceCaseSql("reason")} AS category, COUNT(*) AS count
+      FROM logs
+      WHERE profile_id = ? AND timestamp >= ? AND timestamp <= ?${apClause}
+        AND ${blockedLogSql("action", "answer")}
+      GROUP BY category
+      ORDER BY count DESC
+    `).bind(...params).all<BlockSourceResult>();
+    return results.map((row) => ({ category: row.category, count: Number(row.count) || 0 }));
   }
 
   private async queryTopDomains(

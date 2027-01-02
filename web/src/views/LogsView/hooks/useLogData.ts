@@ -13,6 +13,7 @@ export interface LogDataParams {
   customRange: { start: string; end: string };
   statusFilter: string | null;
   sourceFilter: string | null;
+  categoryFilter: string | null;
   accessPointIdFilter: string | null;
   destCountryFilter: string | null;
   ispFilter: string | null;
@@ -30,6 +31,7 @@ export function useLogData({
   customRange,
   statusFilter,
   sourceFilter,
+  categoryFilter,
   accessPointIdFilter,
   destCountryFilter,
   ispFilter,
@@ -59,6 +61,7 @@ export function useLogData({
     customRange,
     statusFilter,
     sourceFilter,
+    categoryFilter,
     accessPointIdFilter,
     destCountryFilter,
     ispFilter,
@@ -70,6 +73,7 @@ export function useLogData({
     realtimeRefresh,
     statusFilter,
     sourceFilter,
+    categoryFilter,
     accessPointIdFilter,
     destCountryFilter,
     ispFilter,

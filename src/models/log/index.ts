@@ -11,7 +11,7 @@ import {
   LogAnalyticsModel,
   ActionCountResult,
   TimeSeriesTrendPoint,
-  DomainCountResult,
+  BlockSourceResult, DomainCountResult,
   ClientCountResult,
   DestinationCountResult,
   ISPCountResult,
@@ -140,6 +140,15 @@ export class LogModel {
     accessPointId?: string
   ): Promise<DomainCountResult[]> {
     return this.analytics.getTopBlocked(profileId, since, until, accessPointId);
+  }
+
+  async getBlockSources(
+    profileId: string,
+    since: number,
+    until: number,
+    accessPointId?: string
+  ): Promise<BlockSourceResult[]> {
+    return this.analytics.getBlockSources(profileId, since, until, accessPointId);
   }
 
   async getClients(
